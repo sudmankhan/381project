@@ -1,0 +1,77 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "Components/Button.h"
+#include "DevourMenuWidget.generated.h"
+
+class UWidgetSwitcher;
+class UVerticalBox;
+class UTextBlock;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourLevelChosen, int32, LevelIndex);
+
+// button that remembers which level it opens. onclick can't carry args, so this does it
+UCLASS()
+class UDevourLevelButton : public UButton
+{
+	GENERATED_BODY()
+
+public:
+
+	void Init(int32 InIndex);
+
+	FDevourLevelChosen OnChosen;
+
+private:
+
+	UFUNCTION()
+	void HandleClicked();
+
+	int32 LevelIndex = INDEX_NONE;
+};
+
+// main menu, help, and level select as pages of one widget. all built in code, no bp needed
+UCLASS()
+class UDevourMenuWidget : public UUserWidget
+{
+	GENERATED_BODY()
+
+protected:
+
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+
+private:
+
+	enum EPage { PageMain = 0, PageHelp = 1, PageLevels = 2 };
+
+	UTextBlock* MakeText(const FText& Text, int32 Size);
+	UButton* MakeButton(const FText& Label);
+	void AddCentered(UVerticalBox* Box, UWidget* Child, float BottomPad);
+
+	// rebuilds the buttons from the game instance catalog
+	void RefreshLevelList();
+
+	UFUNCTION()
+	void OnPlayClicked();
+
+	UFUNCTION()
+	void OnHelpClicked();
+
+	UFUNCTION()
+	void OnBackClicked();
+
+	UFUNCTION()
+	void HandleLevelChosen(int32 LevelIndex);
+
+	UFUNCTION()
+	void HandleUnlocksChanged();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UWidgetSwitcher> Pages;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UVerticalBox> LevelList;
+};

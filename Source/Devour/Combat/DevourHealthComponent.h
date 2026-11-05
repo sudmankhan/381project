@@ -1,0 +1,58 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "DevourHealthComponent.generated.h"
+
+class UDevourHealthComponent;
+class UDamageType;
+class AController;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FDevourHealthChanged, UDevourHealthComponent*, HealthComp, float, NewHealth, float, Delta);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourDeath, UDevourHealthComponent*, HealthComp, AActor*, Killer);
+
+// hooks the engine's damage event, so anything calling ApplyDamage just works
+UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
+class UDevourHealthComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+
+	UDevourHealthComponent();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Health", meta = (ClampMin = 1))
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(BlueprintAssignable, Category = "Health")
+	FDevourHealthChanged OnHealthChanged;
+
+	/** fires once */
+	UPROPERTY(BlueprintAssignable, Category = "Health")
+	FDevourDeath OnDeath;
+
+	UFUNCTION(BlueprintPure, Category = "Health")
+	float GetHealth() const { return Health; }
+
+	UFUNCTION(BlueprintPure, Category = "Health")
+	float GetHealthFraction() const { return MaxHealth > 0.0f ? Health / MaxHealth : 0.0f; }
+
+	UFUNCTION(BlueprintPure, Category = "Health")
+	bool IsDead() const { return bIsDead; }
+
+	/** no-op once dead */
+	UFUNCTION(BlueprintCallable, Category = "Health")
+	void Heal(float Amount);
+
+protected:
+
+	virtual void BeginPlay() override;
+
+private:
+
+	UFUNCTION()
+	void HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser);
+
+	float Health = 0.0f;
+	bool bIsDead = false;
+};

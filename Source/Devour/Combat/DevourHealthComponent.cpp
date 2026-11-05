@@ -1,0 +1,53 @@
+#include "DevourHealthComponent.h"
+#include "GameFramework/Actor.h"
+
+UDevourHealthComponent::UDevourHealthComponent()
+{
+	PrimaryComponentTick.bCanEverTick = false;
+}
+
+void UDevourHealthComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	Health = MaxHealth;
+	bIsDead = false;
+
+	if (AActor* Owner = GetOwner())
+	{
+		Owner->OnTakeAnyDamage.AddDynamic(this, &UDevourHealthComponent::HandleTakeAnyDamage);
+	}
+}
+
+void UDevourHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser)
+{
+	if (bIsDead || Damage <= 0.0f)
+	{
+		return;
+	}
+
+	const float OldHealth = Health;
+	Health = FMath::Clamp(Health - Damage, 0.0f, MaxHealth);
+	OnHealthChanged.Broadcast(this, Health, Health - OldHealth);
+
+	if (Health <= 0.0f)
+	{
+		bIsDead = true;
+		OnDeath.Broadcast(this, DamageCauser);
+	}
+}
+
+void UDevourHealthComponent::Heal(float Amount)
+{
+	if (bIsDead || Amount <= 0.0f)
+	{
+		return;
+	}
+
+	const float OldHealth = Health;
+	Health = FMath::Clamp(Health + Amount, 0.0f, MaxHealth);
+	if (Health != OldHealth)
+	{
+		OnHealthChanged.Broadcast(this, Health, Health - OldHealth);
+	}
+}

@@ -5,11 +5,17 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "Combat/DevourFormComponent.h"
 #include "DevourCharacter.generated.h"
 
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
+class UInputMappingContext;
+class UDevourHealthComponent;
+class UDevourMeleeComponent;
+class UDevourFormComponent;
+class UDevourFormHUD;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -30,6 +36,15 @@ class ADevourCharacter : public ACharacter
 	/** Follow camera */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UDevourHealthComponent* Health;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UDevourMeleeComponent* Melee;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UDevourFormComponent* Forms;
 	
 protected:
 
@@ -49,15 +64,67 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* MouseLookAction;
 
+	/** swing where the camera points, not where we're walking */
+	UPROPERTY(EditAnywhere, Category="Melee")
+	bool bFaceCameraOnAttack = true;
+
+	// input below is built in code so we don't need extra input assets
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> AttackAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> AttackMappingContext;
+
+	/** debug keys 0-4, index matches EDevourForm. goes away once forms come from devouring */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInputAction>> FormActions;
+
+	/** debug: O = hit sphere, P = stats readout */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DebugRangeAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DebugStatsAction;
+
+	bool bShowAttackRange = false;
+	bool bShowStats = false;
+
+	void ToggleAttackRange();
+	void ToggleStats();
+
+	// tick stays off unless a debug view is on
+	void UpdateDebugTick();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDevourFormHUD> FormHUD;
+
 public:
 
 	/** Constructor */
-	ADevourCharacter();	
+	ADevourCharacter();
 
 protected:
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+	virtual void NotifyControllerChanged() override;
+
+	// safe to call twice, needed from both input setup and controller change
+	void EnsureAttackInput();
+
+	UFUNCTION()
+	void HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer);
+
+	/** bp hook for death anim / ui / respawn */
+	UFUNCTION(BlueprintImplementableEvent, Category="Combat")
+	void OnPlayerDied(AActor* Killer);
+
+	virtual void BeginPlay() override;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 protected:
 
@@ -85,6 +152,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpEnd();
 
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoAttack();
+
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoSelectForm(EDevourForm NewForm);
+
 public:
 
 	/** Returns CameraBoom subobject **/
@@ -92,5 +165,11 @@ public:
 
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
+
+	FORCEINLINE UDevourHealthComponent* GetHealth() const { return Health; }
+
+	FORCEINLINE UDevourMeleeComponent* GetMelee() const { return Melee; }
+
+	FORCEINLINE UDevourFormComponent* GetForms() const { return Forms; }
 };
 

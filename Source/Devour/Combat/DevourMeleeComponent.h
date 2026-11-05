@@ -1,0 +1,88 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "TimerManager.h"
+#include "DevourMeleeComponent.generated.h"
+
+class UAnimMontage;
+
+// all tuning for one attack lives here so forms can swap it wholesale
+USTRUCT(BlueprintType)
+struct FDevourMeleeAttack
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0))
+	float Damage = 25.0f;
+
+	/** distance from owner to sphere center */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "cm"))
+	float Range = 120.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 1, Units = "cm"))
+	float Radius = 90.0f;
+
+	/** press to hit delay */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "s"))
+	float WindupTime = 0.2f;
+
+	/** lockout after the hit */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "s"))
+	float RecoveryTime = 0.35f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "cm/s"))
+	float KnockbackImpulse = 600.0f;
+
+	/** optional, hit lands on the timer either way */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
+	TObjectPtr<UAnimMontage> Montage = nullptr;
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDevourAttackStarted);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourAttackHit, AActor*, Target, FVector, ImpactPoint);
+
+// timed sphere overlap, used by player and enemies
+UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
+class UDevourMeleeComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+
+	UDevourMeleeComponent();
+
+	/** forms overwrite this at runtime */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee")
+	FDevourMeleeAttack Attack;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee|Debug")
+	bool bDebugDraw = false;
+
+	UPROPERTY(BlueprintAssignable, Category = "Melee")
+	FDevourAttackStarted OnAttackStarted;
+
+	/** per target, hook vfx/sfx here */
+	UPROPERTY(BlueprintAssignable, Category = "Melee")
+	FDevourAttackHit OnAttackHit;
+
+	/** false if already swinging or dead */
+	UFUNCTION(BlueprintCallable, Category = "Melee")
+	bool TryAttack();
+
+	UFUNCTION(BlueprintPure, Category = "Melee")
+	bool IsAttacking() const { return bIsAttacking; }
+
+protected:
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+
+	void ResolveHit();
+	void EndAttack();
+
+	bool bIsAttacking = false;
+	FTimerHandle HitTimer;
+	FTimerHandle RecoveryTimer;
+};

@@ -10,7 +10,21 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "Combat/DevourHealthComponent.h"
+#include "Combat/DevourMeleeComponent.h"
+#include "UI/DevourFormHUD.h"
+#include "Blueprint/UserWidget.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
 #include "Devour.h"
+
+namespace
+{
+	// fixed key so the stats message updates in place instead of stacking
+	constexpr uint64 DebugStatsMessageKey = 0xDE70C001;
+}
 
 ADevourCharacter::ADevourCharacter()
 {
@@ -46,15 +60,178 @@ ADevourCharacter::ADevourCharacter()
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
+	Health = CreateDefaultSubobject<UDevourHealthComponent>(TEXT("Health"));
+	Melee = CreateDefaultSubobject<UDevourMeleeComponent>(TEXT("Melee"));
+	Forms = CreateDefaultSubobject<UDevourFormComponent>(TEXT("Forms"));
+
+	// debug views only
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
 }
 
+void ADevourCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (Health)
+	{
+		Health->OnDeath.AddDynamic(this, &ADevourCharacter::HandleDeath);
+	}
+}
+
+void ADevourCharacter::EnsureAttackInput()
+{
+	if (AttackAction)
+	{
+		return;
+	}
+
+	AttackAction = NewObject<UInputAction>(this, TEXT("DevourAttackAction"));
+	AttackAction->ValueType = EInputActionValueType::Boolean;
+
+	AttackMappingContext = NewObject<UInputMappingContext>(this, TEXT("DevourAttackMappingContext"));
+	AttackMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
+	AttackMappingContext->MapKey(AttackAction, EKeys::Gamepad_RightTrigger);
+
+	DebugRangeAction = NewObject<UInputAction>(this);
+	DebugRangeAction->ValueType = EInputActionValueType::Boolean;
+	// o/p because f2/f3 are taken by pie (lighting toggles)
+	AttackMappingContext->MapKey(DebugRangeAction, EKeys::O);
+
+	DebugStatsAction = NewObject<UInputAction>(this);
+	DebugStatsAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(DebugStatsAction, EKeys::P);
+
+	// order has to match EDevourForm
+	const FKey FormKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
+	for (int32 i = 0; i < UE_ARRAY_COUNT(FormKeys); ++i)
+	{
+		UInputAction* FormAction = NewObject<UInputAction>(this);
+		FormAction->ValueType = EInputActionValueType::Boolean;
+		AttackMappingContext->MapKey(FormAction, FormKeys[i]);
+		FormActions.Add(FormAction);
+	}
+}
+
+void ADevourCharacter::NotifyControllerChanged()
+{
+	Super::NotifyControllerChanged();
+
+	EnsureAttackInput();
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+		{
+			Subsystem->AddMappingContext(AttackMappingContext, 1);
+		}
+
+		if (!FormHUD && PC->IsLocalController())
+		{
+			FormHUD = CreateWidget<UDevourFormHUD>(PC, UDevourFormHUD::StaticClass());
+			FormHUD->AddToViewport();
+			FormHUD->InitForForms(Forms);
+		}
+	}
+}
+
+void ADevourCharacter::ToggleAttackRange()
+{
+	bShowAttackRange = !bShowAttackRange;
+	UpdateDebugTick();
+}
+
+void ADevourCharacter::ToggleStats()
+{
+	bShowStats = !bShowStats;
+	if (!bShowStats && GEngine)
+	{
+		GEngine->RemoveOnScreenDebugMessage(DebugStatsMessageKey);
+	}
+	UpdateDebugTick();
+}
+
+void ADevourCharacter::UpdateDebugTick()
+{
+	SetActorTickEnabled(bShowAttackRange || bShowStats);
+}
+
+void ADevourCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+#if ENABLE_DRAW_DEBUG
+	if (!Melee)
+	{
+		return;
+	}
+	const FDevourMeleeAttack& A = Melee->Attack;
+
+	if (bShowAttackRange)
+	{
+		// mirrors ResolveHit, keep them in sync
+		const FVector Center = GetActorLocation() + GetActorForwardVector() * A.Range;
+		DrawDebugSphere(GetWorld(), Center, A.Radius, 24, Melee->IsAttacking() ? FColor::Red : FColor::Green, false, 0.0f, 0, 2.0f);
+		DrawDebugLine(GetWorld(), GetActorLocation(), Center, FColor::Green, false, 0.0f, 0, 2.0f);
+	}
+
+	if (bShowStats && GEngine)
+	{
+		const UEnum* FormEnum = StaticEnum<EDevourForm>();
+		const FString FormName = FormEnum ? FormEnum->GetNameStringByValue(static_cast<int64>(Forms->GetForm())) : TEXT("?");
+		const float SwingTime = A.WindupTime + A.RecoveryTime;
+		const float SwingsPerSecond = SwingTime > KINDA_SMALL_NUMBER ? 1.0f / SwingTime : 0.0f;
+
+		const FString Text = FString::Printf(
+			TEXT("Form: %s\nHP: %.0f / %.0f\nDamage: %.1f\nDPS: %.1f\nAttack speed: %.2f swings/s (wind-up %.2fs + recovery %.2fs)\nKnockback: %.0f\nRange: %.0f  Radius: %.0f"),
+			*FormName,
+			Health->GetHealth(), Health->MaxHealth,
+			A.Damage, A.Damage * SwingsPerSecond,
+			SwingsPerSecond, A.WindupTime, A.RecoveryTime,
+			A.KnockbackImpulse,
+			A.Range, A.Radius);
+
+		GEngine->AddOnScreenDebugMessage(DebugStatsMessageKey, 0.0f, FColor::Cyan, Text);
+	}
+#endif
+}
+
+void ADevourCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (GEngine)
+	{
+		GEngine->RemoveOnScreenDebugMessage(DebugStatsMessageKey);
+	}
+
+	if (FormHUD)
+	{
+		FormHUD->RemoveFromParent();
+		FormHUD = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
 void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
+	EnsureAttackInput();
+
 	// Set up action bindings
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
-		
+
+		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAttack);
+
+		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
+		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
+
+		// temp debug switching
+		for (int32 i = 0; i < FormActions.Num(); ++i)
+		{
+			EnhancedInputComponent->BindAction(FormActions[i], ETriggerEvent::Started, this, &ADevourCharacter::DoSelectForm, static_cast<EDevourForm>(i));
+		}
+
 		// Jumping
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
@@ -130,4 +307,38 @@ void ADevourCharacter::DoJumpEnd()
 {
 	// signal the character to stop jumping
 	StopJumping();
+}
+
+void ADevourCharacter::DoAttack()
+{
+	if (!Melee || Melee->IsAttacking() || (Health && Health->IsDead()))
+	{
+		return;
+	}
+
+	if (bFaceCameraOnAttack && GetController())
+	{
+		SetActorRotation(FRotator(0.0f, GetController()->GetControlRotation().Yaw, 0.0f));
+	}
+
+	Melee->TryAttack();
+}
+
+void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
+{
+	if (Forms)
+	{
+		Forms->SetForm(NewForm);
+	}
+}
+
+void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
+{
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		DisableInput(PC);
+	}
+	GetCharacterMovement()->DisableMovement();
+
+	OnPlayerDied(Killer);
 }

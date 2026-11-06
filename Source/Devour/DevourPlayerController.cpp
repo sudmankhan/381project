@@ -13,6 +13,13 @@ void ADevourPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// the menu leaves the viewport in ui mode with a free cursor, which makes look need rmb held
+	if (IsLocalPlayerController())
+	{
+		SetInputMode(FInputModeGameOnly());
+		bShowMouseCursor = false;
+	}
+
 	// only spawn touch controls on local player controllers
 	if (IsLocalPlayerController() && ShouldUseTouchControls())
 	{

@@ -6,6 +6,7 @@
 
 class UDevourHealthComponent;
 class UDevourMeleeComponent;
+class UAnimMontage;
 
 // placeable as is. no ai yet, melee comp is already on for it
 UCLASS()
@@ -29,6 +30,16 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Death", meta = (ClampMin = 0, Units = "s"))
 	float CorpseLifetime = 5.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React")
+	TObjectPtr<UAnimMontage> HitReactLight;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React")
+	TObjectPtr<UAnimMontage> HitReactHeavy;
+
+	/** fraction of max hp in one hit that counts as heavy */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React", meta = (ClampMin = 0, ClampMax = 1))
+	float HeavyHitFraction = 0.3f;
 
 	/** bp hook for hit flash / sfx */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")

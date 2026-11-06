@@ -5,6 +5,9 @@
 #include "DevourMeleeComponent.h"
 #include "DevourFormComponent.generated.h"
 
+class UStaticMesh;
+class UStaticMeshComponent;
+
 UENUM(BlueprintType)
 enum class EDevourForm : uint8
 {
@@ -13,6 +16,27 @@ enum class EDevourForm : uint8
 	Beast,
 	Mauler,
 	Bulwark
+};
+
+// one chunk of a graft, stuck to a bone. swap Mesh for real art later, nothing else changes
+USTRUCT(BlueprintType)
+struct FDevourWeaponPart
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
+	TSoftObjectPtr<UStaticMesh> Mesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
+	FName Bone = TEXT("hand_r");
+
+	/** relative to the bone */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
+	FTransform Offset;
+
+	/** only affects the engine basic shapes material */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Weapon")
+	FLinearColor Color = FLinearColor(0.6f, 0.6f, 0.6f);
 };
 
 // per form stuff goes here as forms grow
@@ -26,11 +50,15 @@ struct FDevourFormData
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Form")
 	FDevourMeleeAttack Attack;
+
+	/** empty = bare hands */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Form")
+	TArray<FDevourWeaponPart> Weapon;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourFormChanged, EDevourForm, NewForm);
 
-// pushes the current form's attack into the melee comp. ctor numbers are placeholders
+// pushes the current form's attack into the melee comp and dresses the mesh. ctor numbers are placeholders
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
 class UDevourFormComponent : public UActorComponent
 {
@@ -56,10 +84,16 @@ public:
 protected:
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 
 	void ApplyCurrentForm();
+	void ClearWeapon();
+	void SpawnWeapon(const TArray<FDevourWeaponPart>& Parts);
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> WeaponComponents;
 
 	EDevourForm CurrentForm = EDevourForm::Base;
 };

@@ -3,6 +3,7 @@
 #include "DevourMeleeComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimMontage.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -22,6 +23,10 @@ ADevourEnemy::ADevourEnemy()
 	// placeholder look so a fresh enemy isn't invisible, bp children override
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MeshFinder(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> AnimFinder(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> LightFinder(TEXT("/Game/Devour/Animations/AM_HitReact_Light"));
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> HeavyFinder(TEXT("/Game/Devour/Animations/AM_HitReact_Heavy"));
+	HitReactLight = LightFinder.Succeeded() ? LightFinder.Object : nullptr;
+	HitReactHeavy = HeavyFinder.Succeeded() ? HeavyFinder.Object : nullptr;
 
 	USkeletalMeshComponent* MeshComp = GetMesh();
 	MeshComp->SetRelativeLocation(FVector(0.0f, 0.0f, -96.0f));
@@ -49,6 +54,15 @@ void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float
 {
 	if (Delta < 0.0f)
 	{
+		// death handler takes over for the killing blow
+		if (NewHealth > 0.0f)
+		{
+			const bool bHeavy = -Delta >= HealthComp->MaxHealth * HeavyHitFraction;
+			if (UAnimMontage* Reaction = bHeavy ? HitReactHeavy : HitReactLight)
+			{
+				PlayAnimMontage(Reaction);
+			}
+		}
 		OnDamaged(NewHealth, Delta);
 	}
 }

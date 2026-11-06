@@ -182,15 +182,16 @@ void ADevourCharacter::Tick(float DeltaSeconds)
 	{
 		const UEnum* FormEnum = StaticEnum<EDevourForm>();
 		const FString FormName = FormEnum ? FormEnum->GetNameStringByValue(static_cast<int64>(Forms->GetForm())) : TEXT("?");
-		const float SwingTime = A.WindupTime + A.RecoveryTime;
+		// swing time covers the montage when there is one, so stats match what you see
+		const float SwingTime = Melee->GetSwingTime();
 		const float SwingsPerSecond = SwingTime > KINDA_SMALL_NUMBER ? 1.0f / SwingTime : 0.0f;
 
 		const FString Text = FString::Printf(
-			TEXT("Form: %s\nHP: %.0f / %.0f\nDamage: %.1f\nDPS: %.1f\nAttack speed: %.2f swings/s (wind-up %.2fs + recovery %.2fs)\nKnockback: %.0f\nRange: %.0f  Radius: %.0f"),
+			TEXT("Form: %s\nHP: %.0f / %.0f\nDamage: %.1f\nDPS: %.1f\nAttack speed: %.2f swings/s (%.2fs per swing, play rate %.2f)\nKnockback: %.0f\nRange: %.0f  Radius: %.0f"),
 			*FormName,
 			Health->GetHealth(), Health->MaxHealth,
 			A.Damage, A.Damage * SwingsPerSecond,
-			SwingsPerSecond, A.WindupTime, A.RecoveryTime,
+			SwingsPerSecond, SwingTime, A.PlayRate,
 			A.KnockbackImpulse,
 			A.Range, A.Radius);
 

@@ -34,9 +34,13 @@ struct FDevourMeleeAttack
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "cm/s"))
 	float KnockbackImpulse = 600.0f;
 
-	/** optional, hit lands on the timer either way */
+	/** optional. with a hit notify in it the notify lands the hit, otherwise the windup timer does */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
 	TObjectPtr<UAnimMontage> Montage = nullptr;
+
+	/** lets one clip serve several forms (fast beast, slow mauler) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0.1, ClampMax = 4))
+	float PlayRate = 1.0f;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDevourAttackStarted);
@@ -73,16 +77,28 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bIsAttacking; }
 
+	/** seconds from press to ready again. debug stats use this */
+	UFUNCTION(BlueprintPure, Category = "Melee")
+	float GetSwingTime() const;
+
+	/** called by the hit notify. ignored if not mid swing or already hit */
+	void ResolveHit();
+
 protected:
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 
-	void ResolveHit();
 	void EndAttack();
 
+	static bool HasHitNotify(const UAnimMontage* Montage);
+
 	bool bIsAttacking = false;
+	bool bHitResolved = false;
+
+	// true when the montage's notify lands the hit instead of the timer
+	bool bNotifyDriven = false;
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
 };

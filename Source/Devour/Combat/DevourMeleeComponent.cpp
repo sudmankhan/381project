@@ -1,5 +1,7 @@
 #include "DevourMeleeComponent.h"
 #include "DevourHealthComponent.h"
+#include "AnimNotify_DevourHit.h"
+#include "Animation/AnimMontage.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
@@ -30,17 +32,28 @@ bool UDevourMeleeComponent::TryAttack()
 	}
 
 	bIsAttacking = true;
+	bHitResolved = false;
+	bNotifyDriven = false;
 	OnAttackStarted.Broadcast();
+
+	FTimerManager& Timers = World->GetTimerManager();
 
 	if (Attack.Montage)
 	{
 		if (ACharacter* Character = Cast<ACharacter>(Owner))
 		{
-			Character->PlayAnimMontage(Attack.Montage);
+			const float Duration = Character->PlayAnimMontage(Attack.Montage, Attack.PlayRate);
+
+			// notify lands the hit, we only lock until the clip is done
+			if (Duration > 0.0f && HasHitNotify(Attack.Montage))
+			{
+				bNotifyDriven = true;
+				Timers.SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, Duration + Attack.RecoveryTime, false);
+				return true;
+			}
 		}
 	}
 
-	FTimerManager& Timers = World->GetTimerManager();
 	if (Attack.WindupTime > 0.0f)
 	{
 		Timers.SetTimer(HitTimer, this, &UDevourMeleeComponent::ResolveHit, Attack.WindupTime, false);
@@ -53,14 +66,36 @@ bool UDevourMeleeComponent::TryAttack()
 	return true;
 }
 
+bool UDevourMeleeComponent::HasHitNotify(const UAnimMontage* Montage)
+{
+	for (const FAnimNotifyEvent& Event : Montage->Notifies)
+	{
+		if (Event.Notify && Event.Notify->IsA<UAnimNotify_DevourHit>())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+float UDevourMeleeComponent::GetSwingTime() const
+{
+	if (Attack.Montage && HasHitNotify(Attack.Montage))
+	{
+		return Attack.Montage->GetPlayLength() / FMath::Max(Attack.PlayRate, 0.01f) + Attack.RecoveryTime;
+	}
+	return Attack.WindupTime + Attack.RecoveryTime;
+}
+
 void UDevourMeleeComponent::ResolveHit()
 {
 	AActor* Owner = GetOwner();
 	UWorld* World = GetWorld();
-	if (!Owner || !World)
+	if (!Owner || !World || !bIsAttacking || bHitResolved)
 	{
 		return;
 	}
+	bHitResolved = true;
 
 	// died mid windup, swing whiffs
 	const UDevourHealthComponent* OwnerHealth = Owner->FindComponentByClass<UDevourHealthComponent>();
@@ -109,7 +144,11 @@ void UDevourMeleeComponent::ResolveHit()
 #endif
 	}
 
-	World->GetTimerManager().SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, FMath::Max(Attack.RecoveryTime, KINDA_SMALL_NUMBER), false);
+	// notify path already scheduled the unlock in TryAttack
+	if (!bNotifyDriven)
+	{
+		World->GetTimerManager().SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, FMath::Max(Attack.RecoveryTime, KINDA_SMALL_NUMBER), false);
+	}
 }
 
 void UDevourMeleeComponent::EndAttack()

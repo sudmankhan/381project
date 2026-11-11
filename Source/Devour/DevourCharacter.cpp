@@ -14,6 +14,7 @@
 #include "InputMappingContext.h"
 #include "Combat/DevourHealthComponent.h"
 #include "Combat/DevourMeleeComponent.h"
+#include "Combat/DevourAberrationComponent.h"
 #include "UI/DevourFormHUD.h"
 #include "Blueprint/UserWidget.h"
 #include "DrawDebugHelpers.h"
@@ -63,6 +64,7 @@ ADevourCharacter::ADevourCharacter()
 	Health = CreateDefaultSubobject<UDevourHealthComponent>(TEXT("Health"));
 	Melee = CreateDefaultSubobject<UDevourMeleeComponent>(TEXT("Melee"));
 	Forms = CreateDefaultSubobject<UDevourFormComponent>(TEXT("Forms"));
+	Aberrations = CreateDefaultSubobject<UDevourAberrationComponent>(TEXT("Aberrations"));
 
 	// debug views only
 	PrimaryActorTick.bCanEverTick = true;
@@ -105,6 +107,15 @@ void ADevourCharacter::EnsureAttackInput()
 	DebugStatsAction->ValueType = EInputActionValueType::Boolean;
 	AttackMappingContext->MapKey(DebugStatsAction, EKeys::P);
 
+	AberrationAction = NewObject<UInputAction>(this, TEXT("DevourAberrationAction"));
+	AberrationAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(AberrationAction, EKeys::RightMouseButton);
+	AttackMappingContext->MapKey(AberrationAction, EKeys::Gamepad_LeftTrigger);
+
+	DebugUnlockAberrationsAction = NewObject<UInputAction>(this);
+	DebugUnlockAberrationsAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(DebugUnlockAberrationsAction, EKeys::K);
+
 	// order has to match EDevourForm
 	const FKey FormKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
 	for (int32 i = 0; i < UE_ARRAY_COUNT(FormKeys); ++i)
@@ -134,6 +145,7 @@ void ADevourCharacter::NotifyControllerChanged()
 			FormHUD = CreateWidget<UDevourFormHUD>(PC, UDevourFormHUD::StaticClass());
 			FormHUD->AddToViewport();
 			FormHUD->InitForForms(Forms);
+			FormHUD->InitForAberrations(Aberrations);
 		}
 	}
 }
@@ -226,6 +238,8 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 
 		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
+		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
+		EnhancedInputComponent->BindAction(DebugUnlockAberrationsAction, ETriggerEvent::Started, this, &ADevourCharacter::UnlockAberrations);
 
 		// temp debug switching
 		for (int32 i = 0; i < FormActions.Num(); ++i)
@@ -330,6 +344,22 @@ void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
 	if (Forms)
 	{
 		Forms->SetForm(NewForm);
+	}
+}
+
+void ADevourCharacter::DoAberration()
+{
+	if (Aberrations)
+	{
+		Aberrations->TryActivate();
+	}
+}
+
+void ADevourCharacter::UnlockAberrations()
+{
+	if (Aberrations)
+	{
+		Aberrations->UnlockAll();
 	}
 }
 

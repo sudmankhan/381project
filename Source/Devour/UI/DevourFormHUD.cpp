@@ -5,6 +5,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
+#include "Combat/DevourAberrationComponent.h"
 
 namespace
 {
@@ -26,6 +27,18 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			RowSlot->SetAlignment(FVector2D(0.5f, 1.0f));
 			RowSlot->SetPosition(FVector2D(0.0f, -40.0f));
 			RowSlot->SetAutoSize(true);
+		}
+
+		AberrationLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("AberrationLabel"));
+		FSlateFontInfo AberrationFont = AberrationLabel->GetFont();
+		AberrationFont.Size = 22;
+		AberrationLabel->SetFont(AberrationFont);
+		if (UCanvasPanelSlot* LabelSlot = Root->AddChildToCanvas(AberrationLabel))
+		{
+			LabelSlot->SetAnchors(FAnchors(0.5f, 1.0f));
+			LabelSlot->SetAlignment(FVector2D(0.5f, 1.0f));
+			LabelSlot->SetPosition(FVector2D(0.0f, -95.0f));
+			LabelSlot->SetAutoSize(true);
 		}
 
 		Labels.Reset();
@@ -54,6 +67,59 @@ void UDevourFormHUD::InitForForms(UDevourFormComponent* InForms)
 		Forms->OnFormChanged.AddDynamic(this, &UDevourFormHUD::HandleFormChanged);
 	}
 	Refresh();
+}
+
+void UDevourFormHUD::InitForAberrations(UDevourAberrationComponent* InAberrations)
+{
+	Aberrations = InAberrations;
+	RefreshAberration();
+}
+
+void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	RefreshAberration();
+}
+
+void UDevourFormHUD::RefreshAberration()
+{
+	if (!Aberrations || !AberrationLabel)
+	{
+		return;
+	}
+
+	const FDevourAberrationData* Data = Aberrations->GetCurrentData();
+	if (!Data)
+	{
+		// base form, nothing to show
+		AberrationLabel->SetText(FText::GetEmpty());
+		return;
+	}
+
+	const EDevourForm Form = Aberrations->GetCurrentForm();
+	FText Status;
+	FLinearColor Color = FLinearColor(0.5f, 0.5f, 0.5f, 0.7f);
+	if (!Aberrations->IsUnlocked(Form))
+	{
+		Status = NSLOCTEXT("DevourHUD", "AberrationLocked", "locked");
+	}
+	else if (Aberrations->IsAberrationActive())
+	{
+		Status = NSLOCTEXT("DevourHUD", "AberrationActive", "active");
+		Color = FLinearColor(1.0f, 0.4f, 0.1f);
+	}
+	else if (const float Remaining = Aberrations->GetCooldownRemaining(Form); Remaining > 0.0f)
+	{
+		Status = FText::FromString(FString::Printf(TEXT("%.1fs"), Remaining));
+	}
+	else
+	{
+		Status = NSLOCTEXT("DevourHUD", "AberrationReady", "ready");
+		Color = FLinearColor(0.4f, 1.0f, 0.5f);
+	}
+
+	AberrationLabel->SetText(FText::Format(NSLOCTEXT("DevourHUD", "AberrationLabel", "[RMB] {0}: {1}"), Data->DisplayName, Status));
+	AberrationLabel->SetColorAndOpacity(FSlateColor(Color));
 }
 
 void UDevourFormHUD::HandleFormChanged(EDevourForm NewForm)

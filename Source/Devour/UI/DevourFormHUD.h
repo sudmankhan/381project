@@ -6,6 +6,7 @@
 #include "DevourFormHUD.generated.h"
 
 class UTextBlock;
+class UDevourAberrationComponent;
 
 // bottom strip of all forms, active one lit. built in code, no widget bp needed
 UCLASS()
@@ -18,9 +19,14 @@ public:
 	// call after AddToViewport, labels don't exist before that
 	void InitForForms(UDevourFormComponent* InForms);
 
+	void InitForAberrations(UDevourAberrationComponent* InAberrations);
+
 protected:
 
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+
+	// cooldown text counts down every frame
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
 
@@ -32,6 +38,14 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> Labels;
 
+	void RefreshAberration();
+
 	UPROPERTY(Transient)
 	TObjectPtr<UDevourFormComponent> Forms;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDevourAberrationComponent> Aberrations;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> AberrationLabel;
 };

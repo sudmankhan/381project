@@ -84,6 +84,13 @@ public:
 	/** called by the hit notify. ignored if not mid swing or already hit */
 	void ResolveHit();
 
+	/** stacks on the form's play rate, so buffs don't fight form swaps. 1 = normal */
+	UFUNCTION(BlueprintCallable, Category = "Melee")
+	void SetAttackSpeedMultiplier(float Multiplier);
+
+	UFUNCTION(BlueprintPure, Category = "Melee")
+	float GetAttackSpeedMultiplier() const { return AttackSpeedMultiplier; }
+
 protected:
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -99,6 +106,7 @@ private:
 
 	// true when the montage's notify lands the hit instead of the timer
 	bool bNotifyDriven = false;
+	float AttackSpeedMultiplier = 1.0f;
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
 };

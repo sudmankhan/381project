@@ -42,13 +42,15 @@ bool UDevourMeleeComponent::TryAttack()
 	{
 		if (ACharacter* Character = Cast<ACharacter>(Owner))
 		{
-			const float Duration = Character->PlayAnimMontage(Attack.Montage, Attack.PlayRate);
+			const float Rate = Attack.PlayRate * AttackSpeedMultiplier;
+			const float Duration = Character->PlayAnimMontage(Attack.Montage, Rate);
 
 			// notify lands the hit, we only lock until the clip is done
 			if (Duration > 0.0f && HasHitNotify(Attack.Montage))
 			{
 				bNotifyDriven = true;
-				Timers.SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, Duration + Attack.RecoveryTime, false);
+				// playanimmontage returns the unscaled clip length
+				Timers.SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, Duration / Rate + Attack.RecoveryTime / AttackSpeedMultiplier, false);
 				return true;
 			}
 		}
@@ -56,7 +58,7 @@ bool UDevourMeleeComponent::TryAttack()
 
 	if (Attack.WindupTime > 0.0f)
 	{
-		Timers.SetTimer(HitTimer, this, &UDevourMeleeComponent::ResolveHit, Attack.WindupTime, false);
+		Timers.SetTimer(HitTimer, this, &UDevourMeleeComponent::ResolveHit, Attack.WindupTime / AttackSpeedMultiplier, false);
 	}
 	else
 	{
@@ -82,9 +84,15 @@ float UDevourMeleeComponent::GetSwingTime() const
 {
 	if (Attack.Montage && HasHitNotify(Attack.Montage))
 	{
-		return Attack.Montage->GetPlayLength() / FMath::Max(Attack.PlayRate, 0.01f) + Attack.RecoveryTime;
+		return Attack.Montage->GetPlayLength() / FMath::Max(Attack.PlayRate * AttackSpeedMultiplier, 0.01f) + Attack.RecoveryTime / AttackSpeedMultiplier;
 	}
-	return Attack.WindupTime + Attack.RecoveryTime;
+	return (Attack.WindupTime + Attack.RecoveryTime) / AttackSpeedMultiplier;
+}
+
+void UDevourMeleeComponent::SetAttackSpeedMultiplier(float Multiplier)
+{
+	// zero would divide the timers
+	AttackSpeedMultiplier = FMath::Max(Multiplier, 0.1f);
 }
 
 void UDevourMeleeComponent::ResolveHit()
@@ -147,7 +155,7 @@ void UDevourMeleeComponent::ResolveHit()
 	// notify path already scheduled the unlock in TryAttack
 	if (!bNotifyDriven)
 	{
-		World->GetTimerManager().SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, FMath::Max(Attack.RecoveryTime, KINDA_SMALL_NUMBER), false);
+		World->GetTimerManager().SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, FMath::Max(Attack.RecoveryTime / AttackSpeedMultiplier, KINDA_SMALL_NUMBER), false);
 	}
 }
 

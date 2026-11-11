@@ -15,6 +15,7 @@ class UInputMappingContext;
 class UDevourHealthComponent;
 class UDevourMeleeComponent;
 class UDevourFormComponent;
+class UDevourAberrationComponent;
 class UDevourFormHUD;
 struct FInputActionValue;
 
@@ -45,7 +46,10 @@ class ADevourCharacter : public ACharacter
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UDevourFormComponent* Forms;
-	
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UDevourAberrationComponent* Aberrations;
+
 protected:
 
 	/** Jump Input Action */
@@ -85,6 +89,15 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> DebugStatsAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> AberrationAction;
+
+	/** debug: K = unlock every aberration */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DebugUnlockAberrationsAction;
+
+	void UnlockAberrations();
 
 	bool bShowAttackRange = false;
 	bool bShowStats = false;
@@ -158,6 +171,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSelectForm(EDevourForm NewForm);
 
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoAberration();
+
 public:
 
 	/** Returns CameraBoom subobject **/
@@ -171,5 +187,7 @@ public:
 	FORCEINLINE UDevourMeleeComponent* GetMelee() const { return Melee; }
 
 	FORCEINLINE UDevourFormComponent* GetForms() const { return Forms; }
+
+	FORCEINLINE UDevourAberrationComponent* GetAberrations() const { return Aberrations; }
 };
 

@@ -2,6 +2,8 @@
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
 
 namespace
 {
@@ -77,6 +79,19 @@ bool UDevourAberrationComponent::TryActivate()
 		return false;
 	}
 
+	// the effect goes first so a swing that can't start doesn't burn the cooldown
+	switch (Form)
+	{
+	case EDevourForm::Executioner:
+		if (!DoCleave())
+		{
+			return false;
+		}
+		break;
+	default:
+		break;
+	}
+
 	ReadyTime.Add(Form, World->GetTimeSeconds() + Data->Cooldown);
 
 	if (Data->Duration > 0.0f)
@@ -86,9 +101,32 @@ bool UDevourAberrationComponent::TryActivate()
 		World->GetTimerManager().SetTimer(ActiveTimer, this, &UDevourAberrationComponent::EndActive, Data->Duration, false);
 	}
 
-	// the actual effect per aberration gets bound here as they land
 	OnActivated.Broadcast(Form);
 	return true;
+}
+
+bool UDevourAberrationComponent::DoCleave()
+{
+	AActor* Owner = GetOwner();
+	UDevourMeleeComponent* Melee = Owner ? Owner->FindComponentByClass<UDevourMeleeComponent>() : nullptr;
+	if (!Melee)
+	{
+		return false;
+	}
+
+	FDevourMeleeAttack Swing = Melee->Attack;
+	Swing.Damage *= Cleave.DamageMultiplier;
+	Swing.Radius *= Cleave.RadiusMultiplier;
+	Swing.KnockbackImpulse *= Cleave.KnockbackMultiplier;
+	Swing.PlayRate *= Cleave.PlayRateMultiplier;
+
+	// same as a normal swing: hit where the camera points
+	if (const APawn* Pawn = Cast<APawn>(Owner); Pawn && Pawn->GetController())
+	{
+		Owner->SetActorRotation(FRotator(0.0f, Pawn->GetController()->GetControlRotation().Yaw, 0.0f));
+	}
+
+	return Melee->TryAttackWith(Swing);
 }
 
 void UDevourAberrationComponent::EndActive()

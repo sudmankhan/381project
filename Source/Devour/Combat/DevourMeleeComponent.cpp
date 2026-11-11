@@ -16,6 +16,11 @@ UDevourMeleeComponent::UDevourMeleeComponent()
 
 bool UDevourMeleeComponent::TryAttack()
 {
+	return TryAttackWith(Attack);
+}
+
+bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack)
+{
 	AActor* Owner = GetOwner();
 	UWorld* World = GetWorld();
 	if (!Owner || !World || bIsAttacking)
@@ -31,6 +36,8 @@ bool UDevourMeleeComponent::TryAttack()
 		}
 	}
 
+	// snapshot so a one-off (aberration) swing doesn't touch the form's numbers
+	ActiveAttack = InAttack;
 	bIsAttacking = true;
 	bHitResolved = false;
 	bNotifyDriven = false;
@@ -38,27 +45,27 @@ bool UDevourMeleeComponent::TryAttack()
 
 	FTimerManager& Timers = World->GetTimerManager();
 
-	if (Attack.Montage)
+	if (ActiveAttack.Montage)
 	{
 		if (ACharacter* Character = Cast<ACharacter>(Owner))
 		{
-			const float Rate = Attack.PlayRate * AttackSpeedMultiplier;
-			const float Duration = Character->PlayAnimMontage(Attack.Montage, Rate);
+			const float Rate = ActiveAttack.PlayRate * AttackSpeedMultiplier;
+			const float Duration = Character->PlayAnimMontage(ActiveAttack.Montage, Rate);
 
 			// notify lands the hit, we only lock until the clip is done
-			if (Duration > 0.0f && HasHitNotify(Attack.Montage))
+			if (Duration > 0.0f && HasHitNotify(ActiveAttack.Montage))
 			{
 				bNotifyDriven = true;
 				// playanimmontage returns the unscaled clip length
-				Timers.SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, Duration / Rate + Attack.RecoveryTime / AttackSpeedMultiplier, false);
+				Timers.SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, Duration / Rate + ActiveAttack.RecoveryTime / AttackSpeedMultiplier, false);
 				return true;
 			}
 		}
 	}
 
-	if (Attack.WindupTime > 0.0f)
+	if (ActiveAttack.WindupTime > 0.0f)
 	{
-		Timers.SetTimer(HitTimer, this, &UDevourMeleeComponent::ResolveHit, Attack.WindupTime / AttackSpeedMultiplier, false);
+		Timers.SetTimer(HitTimer, this, &UDevourMeleeComponent::ResolveHit, ActiveAttack.WindupTime / AttackSpeedMultiplier, false);
 	}
 	else
 	{
@@ -112,12 +119,12 @@ void UDevourMeleeComponent::ResolveHit()
 	if (bOwnerAlive)
 	{
 		const FVector Forward = Owner->GetActorForwardVector();
-		const FVector Center = Owner->GetActorLocation() + Forward * Attack.Range;
+		const FVector Center = Owner->GetActorLocation() + Forward * ActiveAttack.Range;
 
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourMelee), false, Owner);
 		TArray<FOverlapResult> Overlaps;
 		World->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity,
-			FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Attack.Radius), Params);
+			FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ActiveAttack.Radius), Params);
 
 		// one actor can show up multiple times (capsule + mesh)
 		TSet<AActor*> Hit;
@@ -130,15 +137,15 @@ void UDevourMeleeComponent::ResolveHit()
 			}
 			Hit.Add(Target);
 
-			UGameplayStatics::ApplyDamage(Target, Attack.Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+			UGameplayStatics::ApplyDamage(Target, ActiveAttack.Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
 
 			// don't launch the dying, ragdoll takes over
 			const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();
 			const bool bTargetDead = TargetHealth && TargetHealth->IsDead();
-			if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !bTargetDead && Attack.KnockbackImpulse > 0.0f)
+			if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !bTargetDead && ActiveAttack.KnockbackImpulse > 0.0f)
 			{
 				const FVector Away = (Target->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D();
-				TargetCharacter->LaunchCharacter(Away * Attack.KnockbackImpulse + FVector(0.0f, 0.0f, Attack.KnockbackImpulse * 0.25f), true, true);
+				TargetCharacter->LaunchCharacter(Away * ActiveAttack.KnockbackImpulse + FVector(0.0f, 0.0f, ActiveAttack.KnockbackImpulse * 0.25f), true, true);
 			}
 
 			OnAttackHit.Broadcast(Target, Target->GetActorLocation());
@@ -147,7 +154,7 @@ void UDevourMeleeComponent::ResolveHit()
 #if ENABLE_DRAW_DEBUG
 		if (bDebugDraw)
 		{
-			DrawDebugSphere(World, Center, Attack.Radius, 16, Hit.Num() > 0 ? FColor::Red : FColor::Yellow, false, 0.5f);
+			DrawDebugSphere(World, Center, ActiveAttack.Radius, 16, Hit.Num() > 0 ? FColor::Red : FColor::Yellow, false, 0.5f);
 		}
 #endif
 	}
@@ -155,7 +162,7 @@ void UDevourMeleeComponent::ResolveHit()
 	// notify path already scheduled the unlock in TryAttack
 	if (!bNotifyDriven)
 	{
-		World->GetTimerManager().SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, FMath::Max(Attack.RecoveryTime / AttackSpeedMultiplier, KINDA_SMALL_NUMBER), false);
+		World->GetTimerManager().SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, FMath::Max(ActiveAttack.RecoveryTime / AttackSpeedMultiplier, KINDA_SMALL_NUMBER), false);
 	}
 }
 

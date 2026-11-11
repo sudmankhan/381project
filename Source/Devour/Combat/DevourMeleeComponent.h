@@ -74,6 +74,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	bool TryAttack();
 
+	/** same swing with one-off numbers, used by aberrations */
+	UFUNCTION(BlueprintCallable, Category = "Melee")
+	bool TryAttackWith(const FDevourMeleeAttack& InAttack);
+
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bIsAttacking; }
 
@@ -100,6 +104,9 @@ private:
 	void EndAttack();
 
 	static bool HasHitNotify(const UAnimMontage* Montage);
+
+	// what the current swing actually uses
+	FDevourMeleeAttack ActiveAttack;
 
 	bool bIsAttacking = false;
 	bool bHitResolved = false;

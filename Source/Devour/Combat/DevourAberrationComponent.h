@@ -24,6 +24,27 @@ struct FDevourAberrationData
 	float Duration = 0.0f;
 };
 
+// multipliers on the executioner's own attack, so form tuning carries over
+USTRUCT(BlueprintType)
+struct FDevourCleaveSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave", meta = (ClampMin = 0))
+	float DamageMultiplier = 2.0f;
+
+	/** wide enough to catch whatever is flanking you, not just what's in front */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave", meta = (ClampMin = 0.1))
+	float RadiusMultiplier = 2.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave", meta = (ClampMin = 0))
+	float KnockbackMultiplier = 1.5f;
+
+	/** below 1 so the big swing reads as a windup you can be punished for */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave", meta = (ClampMin = 0.1))
+	float PlayRateMultiplier = 0.8f;
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourAberrationEvent, EDevourForm, Form);
 
 // owns unlocks, cooldowns and the activate button. one aberration per form, cooldowns are tracked per form
@@ -39,6 +60,9 @@ public:
 	/** base has none on purpose */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations")
 	TMap<EDevourForm, FDevourAberrationData> Aberrations;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations|Cleave")
+	FDevourCleaveSettings Cleave;
 
 	UPROPERTY(BlueprintAssignable, Category = "Aberrations")
 	FDevourAberrationEvent OnActivated;
@@ -82,6 +106,9 @@ protected:
 private:
 
 	void EndActive();
+
+	// false if the swing couldn't start, so the cooldown isn't spent
+	bool DoCleave();
 
 	UPROPERTY(Transient)
 	TSet<EDevourForm> Unlocked;

@@ -13,6 +13,8 @@ ADevourEnemy::ADevourEnemy()
 	PrimaryActorTick.bCanEverTick = false;
 
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 
 	Health = CreateDefaultSubobject<UDevourHealthComponent>(TEXT("Health"));
 	Health->MaxHealth = 50.0f;
@@ -77,6 +79,8 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+	// the profile resets responses, and a ragdoll next to the player makes the camera arm slam in
+	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	GetMesh()->SetSimulatePhysics(true);
 
 	SetLifeSpan(CorpseLifetime);

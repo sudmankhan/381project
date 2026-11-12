@@ -100,6 +100,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	float GetAttackSpeedMultiplier() const { return AttackSpeedMultiplier; }
 
+	/** scales reach (sphere distance) for normal swings. aberration swings bring their own numbers */
+	UFUNCTION(BlueprintCallable, Category = "Melee")
+	void SetRangeMultiplier(float Multiplier);
+
+	UFUNCTION(BlueprintPure, Category = "Melee")
+	float GetRangeMultiplier() const { return RangeMultiplier; }
+
 protected:
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -120,6 +127,7 @@ private:
 	// true when the montage's notify lands the hit instead of the timer
 	bool bNotifyDriven = false;
 	float AttackSpeedMultiplier = 1.0f;
+	float RangeMultiplier = 1.0f;
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
 };

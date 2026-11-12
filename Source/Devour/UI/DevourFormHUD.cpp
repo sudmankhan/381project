@@ -88,27 +88,23 @@ void UDevourFormHUD::RefreshAberration()
 		return;
 	}
 
-	const FDevourAberrationData* Data = Aberrations->GetCurrentData();
+	const FDevourAberrationData* Data = Aberrations->GetEquippedData();
 	if (!Data)
 	{
-		// base form, nothing to show
-		AberrationLabel->SetText(FText::GetEmpty());
+		AberrationLabel->SetText(NSLOCTEXT("DevourHUD", "AberrationNone", "[RMB] no aberration"));
+		AberrationLabel->SetColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.5f, 0.7f)));
 		return;
 	}
 
-	const EDevourForm Form = Aberrations->GetCurrentForm();
+	const EDevourAberration Equipped = Aberrations->GetEquipped();
 	FText Status;
 	FLinearColor Color = FLinearColor(0.5f, 0.5f, 0.5f, 0.7f);
-	if (!Aberrations->IsUnlocked(Form))
-	{
-		Status = NSLOCTEXT("DevourHUD", "AberrationLocked", "locked");
-	}
-	else if (Aberrations->IsAberrationActive())
+	if (Aberrations->IsAberrationActive())
 	{
 		Status = NSLOCTEXT("DevourHUD", "AberrationActive", "active");
 		Color = FLinearColor(1.0f, 0.4f, 0.1f);
 	}
-	else if (const float Remaining = Aberrations->GetCooldownRemaining(Form); Remaining > 0.0f)
+	else if (const float Remaining = Aberrations->GetCooldownRemaining(Equipped); Remaining > 0.0f)
 	{
 		Status = FText::FromString(FString::Printf(TEXT("%.1fs"), Remaining));
 	}

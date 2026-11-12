@@ -131,9 +131,15 @@ void ADevourCharacter::EnsureAttackInput()
 	AttackMappingContext->MapKey(AberrationAction, EKeys::RightMouseButton);
 	AttackMappingContext->MapKey(AberrationAction, EKeys::Gamepad_LeftTrigger);
 
-	DebugUnlockAberrationsAction = NewObject<UInputAction>(this);
-	DebugUnlockAberrationsAction->ValueType = EInputActionValueType::Boolean;
-	AttackMappingContext->MapKey(DebugUnlockAberrationsAction, EKeys::K);
+	// stand-ins for devouring an elite. order has to match EDevourAberration
+	const FKey AberrationKeys[] = { EKeys::B, EKeys::Z, EKeys::X, EKeys::C, EKeys::V };
+	for (const FKey& Key : AberrationKeys)
+	{
+		UInputAction* EquipAction = NewObject<UInputAction>(this);
+		EquipAction->ValueType = EInputActionValueType::Boolean;
+		AttackMappingContext->MapKey(EquipAction, Key);
+		AberrationEquipActions.Add(EquipAction);
+	}
 
 	// order has to match EDevourForm
 	const FKey FormKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
@@ -218,7 +224,7 @@ void ADevourCharacter::Tick(float DeltaSeconds)
 	if (bShowAttackRange)
 	{
 		// mirrors ResolveHit, keep them in sync
-		const FVector Center = GetActorLocation() + GetActorForwardVector() * A.Range;
+		const FVector Center = GetActorLocation() + GetActorForwardVector() * A.Range * Melee->GetRangeMultiplier();
 		DrawDebugSphere(GetWorld(), Center, A.Radius, 24, Melee->IsAttacking() ? FColor::Red : FColor::Green, false, 0.0f, 0, 2.0f);
 		DrawDebugLine(GetWorld(), GetActorLocation(), Center, FColor::Green, false, 0.0f, 0, 2.0f);
 	}
@@ -238,7 +244,7 @@ void ADevourCharacter::Tick(float DeltaSeconds)
 			A.Damage, A.Damage * SwingsPerSecond,
 			SwingsPerSecond, SwingTime, A.PlayRate,
 			A.KnockbackImpulse,
-			A.Range, A.Radius);
+			A.Range * Melee->GetRangeMultiplier(), A.Radius);
 
 		GEngine->AddOnScreenDebugMessage(DebugStatsMessageKey, 0.0f, FColor::Cyan, Text);
 	}
@@ -272,7 +278,10 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
 		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
-		EnhancedInputComponent->BindAction(DebugUnlockAberrationsAction, ETriggerEvent::Started, this, &ADevourCharacter::UnlockAberrations);
+		for (int32 i = 0; i < AberrationEquipActions.Num(); ++i)
+		{
+			EnhancedInputComponent->BindAction(AberrationEquipActions[i], ETriggerEvent::Started, this, &ADevourCharacter::DoEquipAberration, static_cast<EDevourAberration>(i));
+		}
 
 		// temp debug switching
 		for (int32 i = 0; i < FormActions.Num(); ++i)
@@ -388,11 +397,11 @@ void ADevourCharacter::DoAberration()
 	}
 }
 
-void ADevourCharacter::UnlockAberrations()
+void ADevourCharacter::DoEquipAberration(EDevourAberration Aberration)
 {
 	if (Aberrations)
 	{
-		Aberrations->UnlockAll();
+		Aberrations->Equip(Aberration);
 	}
 }
 

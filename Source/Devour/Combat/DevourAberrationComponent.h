@@ -2,11 +2,20 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "DevourFormComponent.h"
 #include "TimerManager.h"
 #include "DevourAberrationComponent.generated.h"
 
-// per form special. what it does lives in the activate switch, this is just the numbers
+// aberrations are their own thing, not tied to a form. any of them works with any form
+UENUM(BlueprintType)
+enum class EDevourAberration : uint8
+{
+	None,
+	Cleave,
+	Feast,
+	Quake,
+	Carapace
+};
+
 USTRUCT(BlueprintType)
 struct FDevourAberrationData
 {
@@ -24,7 +33,7 @@ struct FDevourAberrationData
 	float Duration = 0.0f;
 };
 
-// multipliers on the executioner's own attack, so form tuning carries over
+// multipliers on whatever attack the equipped form has, so form tuning carries over
 USTRUCT(BlueprintType)
 struct FDevourCleaveSettings
 {
@@ -43,11 +52,16 @@ struct FDevourCleaveSettings
 	/** below 1 so the big swing reads as a windup you can be punished for */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave", meta = (ClampMin = 0.1))
 	float PlayRateMultiplier = 0.8f;
+
+	/** perk: normal swings reach further while the aberration is active (its Duration) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave", meta = (ClampMin = 1))
+	float RangeBuffMultiplier = 1.5f;
 };
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourAberrationEvent, EDevourForm, Form);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourAberrationEvent, EDevourAberration, Aberration);
 
-// owns unlocks, cooldowns and the activate button. one aberration per form, cooldowns are tracked per form
+// holds the one equipped aberration (set by devouring an elite, debug keys for now) and the RMB activation.
+// cooldowns are tracked per aberration
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
 class UDevourAberrationComponent : public UActorComponent
 {
@@ -57,12 +71,14 @@ public:
 
 	UDevourAberrationComponent();
 
-	/** base has none on purpose */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations")
-	TMap<EDevourForm, FDevourAberrationData> Aberrations;
+	TMap<EDevourAberration, FDevourAberrationData> Aberrations;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations|Cleave")
 	FDevourCleaveSettings Cleave;
+
+	UPROPERTY(BlueprintAssignable, Category = "Aberrations")
+	FDevourAberrationEvent OnEquipped;
 
 	UPROPERTY(BlueprintAssignable, Category = "Aberrations")
 	FDevourAberrationEvent OnActivated;
@@ -71,33 +87,25 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Aberrations")
 	FDevourAberrationEvent OnEnded;
 
-	/** uses whatever form is equipped. false if locked, cooling down, mid swing or dead */
+	/** uses the equipped aberration. false if none, cooling down, mid swing or dead */
 	UFUNCTION(BlueprintCallable, Category = "Aberrations")
 	bool TryActivate();
 
-	/** temp until elites grant these */
+	/** None empties the slot. an effect already running finishes on its own */
 	UFUNCTION(BlueprintCallable, Category = "Aberrations")
-	void Unlock(EDevourForm Form);
-
-	UFUNCTION(BlueprintCallable, Category = "Aberrations")
-	void UnlockAll();
+	void Equip(EDevourAberration Aberration);
 
 	UFUNCTION(BlueprintPure, Category = "Aberrations")
-	bool IsUnlocked(EDevourForm Form) const { return Unlocked.Contains(Form); }
+	EDevourAberration GetEquipped() const { return Equipped; }
 
 	UFUNCTION(BlueprintPure, Category = "Aberrations")
-	bool HasAberration(EDevourForm Form) const { return Aberrations.Contains(Form); }
-
-	UFUNCTION(BlueprintPure, Category = "Aberrations")
-	float GetCooldownRemaining(EDevourForm Form) const;
+	float GetCooldownRemaining(EDevourAberration Aberration) const;
 
 	UFUNCTION(BlueprintPure, Category = "Aberrations")
 	bool IsAberrationActive() const { return bActive; }
 
-	/** the equipped form's, null for base */
-	const FDevourAberrationData* GetCurrentData() const;
-
-	EDevourForm GetCurrentForm() const;
+	/** null when the slot is empty */
+	const FDevourAberrationData* GetEquippedData() const { return Aberrations.Find(Equipped); }
 
 protected:
 
@@ -107,16 +115,18 @@ private:
 
 	void EndActive();
 
+	// cleave's perk, applies to whatever weapon is equipped
+	void ApplyRangeBuff();
+
 	// false if the swing couldn't start, so the cooldown isn't spent
 	bool DoCleave();
 
-	UPROPERTY(Transient)
-	TSet<EDevourForm> Unlocked;
+	EDevourAberration Equipped = EDevourAberration::None;
 
-	// world time each form's aberration is ready again
-	TMap<EDevourForm, double> ReadyTime;
+	// world time each aberration is ready again
+	TMap<EDevourAberration, double> ReadyTime;
 
 	bool bActive = false;
-	EDevourForm ActiveForm = EDevourForm::Base;
+	EDevourAberration ActiveAberration = EDevourAberration::None;
 	FTimerHandle ActiveTimer;
 };

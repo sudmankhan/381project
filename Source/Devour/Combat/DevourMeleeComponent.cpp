@@ -97,6 +97,11 @@ float UDevourMeleeComponent::GetSwingTime() const
 	return (Attack.WindupTime + Attack.RecoveryTime) / AttackSpeedMultiplier;
 }
 
+void UDevourMeleeComponent::SetRangeMultiplier(float Multiplier)
+{
+	RangeMultiplier = FMath::Max(Multiplier, 0.1f);
+}
+
 void UDevourMeleeComponent::SetAttackSpeedMultiplier(float Multiplier)
 {
 	// zero would divide the timers
@@ -120,7 +125,9 @@ void UDevourMeleeComponent::ResolveHit()
 	if (bOwnerAlive)
 	{
 		const FVector Forward = Owner->GetActorForwardVector();
-		const FVector Center = Owner->GetActorLocation() + Forward * ActiveAttack.Range;
+		// the cleave swing already carries its own reach, don't stack the buff on it
+		const float Reach = ActiveAttack.Range * (bActiveAberration ? 1.0f : RangeMultiplier);
+		const FVector Center = Owner->GetActorLocation() + Forward * Reach;
 
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourMelee), false, Owner);
 		TArray<FOverlapResult> Overlaps;

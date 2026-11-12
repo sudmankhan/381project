@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "Combat/DevourFormComponent.h"
+#include "Combat/DevourAberrationComponent.h"
 #include "DevourCharacter.generated.h"
 
 class USpringArmComponent;
@@ -97,11 +98,11 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AberrationAction;
 
-	/** debug: K = unlock every aberration */
+	/** debug: B empties the slot, Z/X/C/V equip cleave/feast/quake/carapace. index matches EDevourAberration */
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> DebugUnlockAberrationsAction;
+	TArray<TObjectPtr<UInputAction>> AberrationEquipActions;
 
-	void UnlockAberrations();
+	void DoEquipAberration(EDevourAberration Aberration);
 
 	/** only aberration swings that connect shake the camera */
 	UPROPERTY(EditAnywhere, Category="Aberration|Shake")

@@ -22,34 +22,36 @@ UDevourAberrationComponent::UDevourAberrationComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 
 	// placeholder cooldowns, long on purpose. tune in bp
-	//                                             name       cooldown duration
-	Aberrations.Add(EDevourForm::Executioner, MakeAberration(TEXT("Cleave"),   20.f, 0.f));
-	Aberrations.Add(EDevourForm::Beast,       MakeAberration(TEXT("Feast"),    25.f, 6.f));
-	Aberrations.Add(EDevourForm::Mauler,      MakeAberration(TEXT("Quake"),    30.f, 0.f));
-	Aberrations.Add(EDevourForm::Bulwark,     MakeAberration(TEXT("Carapace"), 15.f, 3.f));
+	//                                                  name       cooldown duration
+	Aberrations.Add(EDevourAberration::Cleave,   MakeAberration(TEXT("Cleave"),   20.f, 5.f));
+	Aberrations.Add(EDevourAberration::Feast,    MakeAberration(TEXT("Feast"),    25.f, 6.f));
+	Aberrations.Add(EDevourAberration::Quake,    MakeAberration(TEXT("Quake"),    30.f, 0.f));
+	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 15.f, 3.f));
 }
 
-EDevourForm UDevourAberrationComponent::GetCurrentForm() const
-{
-	const AActor* Owner = GetOwner();
-	const UDevourFormComponent* Forms = Owner ? Owner->FindComponentByClass<UDevourFormComponent>() : nullptr;
-	return Forms ? Forms->GetForm() : EDevourForm::Base;
-}
-
-const FDevourAberrationData* UDevourAberrationComponent::GetCurrentData() const
-{
-	return Aberrations.Find(GetCurrentForm());
-}
-
-float UDevourAberrationComponent::GetCooldownRemaining(EDevourForm Form) const
+float UDevourAberrationComponent::GetCooldownRemaining(EDevourAberration Aberration) const
 {
 	const UWorld* World = GetWorld();
-	const double* Ready = ReadyTime.Find(Form);
+	const double* Ready = ReadyTime.Find(Aberration);
 	if (!World || !Ready)
 	{
 		return 0.0f;
 	}
 	return FMath::Max(0.0f, static_cast<float>(*Ready - World->GetTimeSeconds()));
+}
+
+void UDevourAberrationComponent::Equip(EDevourAberration Aberration)
+{
+	if (Aberration != EDevourAberration::None && !Aberrations.Contains(Aberration))
+	{
+		return;
+	}
+
+	if (Aberration != Equipped)
+	{
+		Equipped = Aberration;
+		OnEquipped.Broadcast(Equipped);
+	}
 }
 
 bool UDevourAberrationComponent::TryActivate()
@@ -61,9 +63,8 @@ bool UDevourAberrationComponent::TryActivate()
 		return false;
 	}
 
-	const EDevourForm Form = GetCurrentForm();
-	const FDevourAberrationData* Data = Aberrations.Find(Form);
-	if (!Data || !IsUnlocked(Form) || GetCooldownRemaining(Form) > 0.0f)
+	const FDevourAberrationData* Data = GetEquippedData();
+	if (!Data || GetCooldownRemaining(Equipped) > 0.0f)
 	{
 		return false;
 	}
@@ -80,9 +81,9 @@ bool UDevourAberrationComponent::TryActivate()
 	}
 
 	// the effect goes first so a swing that can't start doesn't burn the cooldown
-	switch (Form)
+	switch (Equipped)
 	{
-	case EDevourForm::Executioner:
+	case EDevourAberration::Cleave:
 		if (!DoCleave())
 		{
 			return false;
@@ -92,17 +93,32 @@ bool UDevourAberrationComponent::TryActivate()
 		break;
 	}
 
-	ReadyTime.Add(Form, World->GetTimeSeconds() + Data->Cooldown);
+	ReadyTime.Add(Equipped, World->GetTimeSeconds() + Data->Cooldown);
 
 	if (Data->Duration > 0.0f)
 	{
 		bActive = true;
-		ActiveForm = Form;
+		ActiveAberration = Equipped;
 		World->GetTimerManager().SetTimer(ActiveTimer, this, &UDevourAberrationComponent::EndActive, Data->Duration, false);
 	}
 
-	OnActivated.Broadcast(Form);
+	ApplyRangeBuff();
+	OnActivated.Broadcast(Equipped);
 	return true;
+}
+
+void UDevourAberrationComponent::ApplyRangeBuff()
+{
+	const AActor* Owner = GetOwner();
+	UDevourMeleeComponent* Melee = Owner ? Owner->FindComponentByClass<UDevourMeleeComponent>() : nullptr;
+	if (!Melee)
+	{
+		return;
+	}
+
+	// follows the running aberration, not the equipped form. forms are just the weapon it's applied to
+	const bool bBuffed = bActive && ActiveAberration == EDevourAberration::Cleave;
+	Melee->SetRangeMultiplier(bBuffed ? Cleave.RangeBuffMultiplier : 1.0f);
 }
 
 bool UDevourAberrationComponent::DoCleave()
@@ -132,23 +148,8 @@ bool UDevourAberrationComponent::DoCleave()
 void UDevourAberrationComponent::EndActive()
 {
 	bActive = false;
-	OnEnded.Broadcast(ActiveForm);
-}
-
-void UDevourAberrationComponent::Unlock(EDevourForm Form)
-{
-	if (Aberrations.Contains(Form))
-	{
-		Unlocked.Add(Form);
-	}
-}
-
-void UDevourAberrationComponent::UnlockAll()
-{
-	for (const TPair<EDevourForm, FDevourAberrationData>& Pair : Aberrations)
-	{
-		Unlocked.Add(Pair.Key);
-	}
+	ApplyRangeBuff();
+	OnEnded.Broadcast(ActiveAberration);
 }
 
 void UDevourAberrationComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

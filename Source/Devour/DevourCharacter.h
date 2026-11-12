@@ -16,6 +16,7 @@ class UDevourHealthComponent;
 class UDevourMeleeComponent;
 class UDevourFormComponent;
 class UDevourAberrationComponent;
+class UDevourHitFeedbackComponent;
 class UDevourFormHUD;
 struct FInputActionValue;
 
@@ -49,6 +50,9 @@ class ADevourCharacter : public ACharacter
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UDevourAberrationComponent* Aberrations;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UDevourHitFeedbackComponent* HitFeedback;
 
 protected:
 
@@ -98,6 +102,19 @@ protected:
 	TObjectPtr<UInputAction> DebugUnlockAberrationsAction;
 
 	void UnlockAberrations();
+
+	/** only aberration swings that connect shake the camera */
+	UPROPERTY(EditAnywhere, Category="Aberration|Shake")
+	float AberrationShakeStrength = 8.0f;
+
+	UPROPERTY(EditAnywhere, Category="Aberration|Shake", meta = (Units = "s"))
+	float AberrationShakeDuration = 0.3f;
+
+	UFUNCTION()
+	void HandleSwingResolved(int32 HitCount, bool bAberration);
+
+	float ShakeTimeLeft = 0.0f;
+	FVector BaseCameraOffset = FVector::ZeroVector;
 
 	bool bShowAttackRange = false;
 	bool bShowStats = false;

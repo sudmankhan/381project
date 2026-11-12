@@ -15,6 +15,7 @@
 #include "Combat/DevourHealthComponent.h"
 #include "Combat/DevourMeleeComponent.h"
 #include "Combat/DevourAberrationComponent.h"
+#include "Combat/DevourHitFeedbackComponent.h"
 #include "UI/DevourFormHUD.h"
 #include "Blueprint/UserWidget.h"
 #include "DrawDebugHelpers.h"
@@ -65,6 +66,7 @@ ADevourCharacter::ADevourCharacter()
 	Melee = CreateDefaultSubobject<UDevourMeleeComponent>(TEXT("Melee"));
 	Forms = CreateDefaultSubobject<UDevourFormComponent>(TEXT("Forms"));
 	Aberrations = CreateDefaultSubobject<UDevourAberrationComponent>(TEXT("Aberrations"));
+	HitFeedback = CreateDefaultSubobject<UDevourHitFeedbackComponent>(TEXT("HitFeedback"));
 
 	// debug views only
 	PrimaryActorTick.bCanEverTick = true;
@@ -81,6 +83,23 @@ void ADevourCharacter::BeginPlay()
 	if (Health)
 	{
 		Health->OnDeath.AddDynamic(this, &ADevourCharacter::HandleDeath);
+	}
+
+	if (Melee)
+	{
+		Melee->OnSwingResolved.AddDynamic(this, &ADevourCharacter::HandleSwingResolved);
+	}
+
+	BaseCameraOffset = CameraBoom->SocketOffset;
+}
+
+void ADevourCharacter::HandleSwingResolved(int32 HitCount, bool bAberration)
+{
+	// normal swings stay calm, shake is the aberration's payoff
+	if (bAberration && HitCount > 0)
+	{
+		ShakeTimeLeft = AberrationShakeDuration;
+		SetActorTickEnabled(true);
 	}
 }
 
@@ -168,12 +187,26 @@ void ADevourCharacter::ToggleStats()
 
 void ADevourCharacter::UpdateDebugTick()
 {
-	SetActorTickEnabled(bShowAttackRange || bShowStats);
+	SetActorTickEnabled(bShowAttackRange || bShowStats || ShakeTimeLeft > 0.0f);
 }
 
 void ADevourCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	if (ShakeTimeLeft > 0.0f)
+	{
+		ShakeTimeLeft = FMath::Max(0.0f, ShakeTimeLeft - DeltaSeconds);
+		// fades out linearly. offset on the boom socket so it doesn't fight mouse look
+		const float Falloff = AberrationShakeDuration > 0.0f ? ShakeTimeLeft / AberrationShakeDuration : 0.0f;
+		const FVector Jolt(0.0f, FMath::FRandRange(-1.0f, 1.0f), FMath::FRandRange(-1.0f, 1.0f));
+		CameraBoom->SocketOffset = BaseCameraOffset + Jolt * AberrationShakeStrength * Falloff;
+		if (ShakeTimeLeft <= 0.0f)
+		{
+			CameraBoom->SocketOffset = BaseCameraOffset;
+			UpdateDebugTick();
+		}
+	}
 
 #if ENABLE_DRAW_DEBUG
 	if (!Melee)

@@ -1,6 +1,7 @@
 #include "DevourEnemy.h"
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
+#include "DevourHitFeedbackComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
@@ -16,6 +17,7 @@ ADevourEnemy::ADevourEnemy()
 	Health = CreateDefaultSubobject<UDevourHealthComponent>(TEXT("Health"));
 	Health->MaxHealth = 50.0f;
 	Melee = CreateDefaultSubobject<UDevourMeleeComponent>(TEXT("Melee"));
+	HitFeedback = CreateDefaultSubobject<UDevourHitFeedbackComponent>(TEXT("HitFeedback"));
 
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->MaxWalkSpeed = 350.0f;

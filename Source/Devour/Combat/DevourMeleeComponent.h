@@ -45,6 +45,7 @@ struct FDevourMeleeAttack
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDevourAttackStarted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourAttackHit, AActor*, Target, FVector, ImpactPoint);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourSwingResolved, int32, HitCount, bool, bAberration);
 
 // timed sphere overlap, used by player and enemies
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
@@ -70,13 +71,17 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
 	FDevourAttackHit OnAttackHit;
 
+	/** once per swing at the hit frame, even on a whiff. camera shake and the like hook here */
+	UPROPERTY(BlueprintAssignable, Category = "Melee")
+	FDevourSwingResolved OnSwingResolved;
+
 	/** false if already swinging or dead */
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	bool TryAttack();
 
 	/** same swing with one-off numbers, used by aberrations */
 	UFUNCTION(BlueprintCallable, Category = "Melee")
-	bool TryAttackWith(const FDevourMeleeAttack& InAttack);
+	bool TryAttackWith(const FDevourMeleeAttack& InAttack, bool bAberration = false);
 
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bIsAttacking; }
@@ -108,6 +113,7 @@ private:
 	// what the current swing actually uses
 	FDevourMeleeAttack ActiveAttack;
 
+	bool bActiveAberration = false;
 	bool bIsAttacking = false;
 	bool bHitResolved = false;
 

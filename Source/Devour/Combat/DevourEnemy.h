@@ -6,6 +6,7 @@
 
 class UDevourHealthComponent;
 class UDevourMeleeComponent;
+class UDevourHitFeedbackComponent;
 class UAnimMontage;
 
 // placeable as is. no ai yet, melee comp is already on for it
@@ -62,4 +63,7 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDevourMeleeComponent> Melee;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UDevourHitFeedbackComponent> HitFeedback;
 };

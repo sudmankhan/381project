@@ -19,7 +19,7 @@ bool UDevourMeleeComponent::TryAttack()
 	return TryAttackWith(Attack);
 }
 
-bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack)
+bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bool bAberration)
 {
 	AActor* Owner = GetOwner();
 	UWorld* World = GetWorld();
@@ -38,6 +38,7 @@ bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack)
 
 	// snapshot so a one-off (aberration) swing doesn't touch the form's numbers
 	ActiveAttack = InAttack;
+	bActiveAberration = bAberration;
 	bIsAttacking = true;
 	bHitResolved = false;
 	bNotifyDriven = false;
@@ -152,11 +153,15 @@ void UDevourMeleeComponent::ResolveHit()
 		}
 
 #if ENABLE_DRAW_DEBUG
-		if (bDebugDraw)
+		// aberration swings always show their sphere, in a different color so they're easy to tell apart
+		if (bDebugDraw || bActiveAberration)
 		{
-			DrawDebugSphere(World, Center, ActiveAttack.Radius, 16, Hit.Num() > 0 ? FColor::Red : FColor::Yellow, false, 0.5f);
+			const FColor Color = bActiveAberration ? (Hit.Num() > 0 ? FColor::Magenta : FColor::Purple) : (Hit.Num() > 0 ? FColor::Red : FColor::Yellow);
+			DrawDebugSphere(World, Center, ActiveAttack.Radius, 24, Color, false, 0.75f, 0, bActiveAberration ? 3.0f : 1.0f);
 		}
 #endif
+
+		OnSwingResolved.Broadcast(Hit.Num(), bActiveAberration);
 	}
 
 	// notify path already scheduled the unlock in TryAttack

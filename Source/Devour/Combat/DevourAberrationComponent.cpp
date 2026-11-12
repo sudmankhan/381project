@@ -126,7 +126,7 @@ bool UDevourAberrationComponent::DoCleave()
 		Owner->SetActorRotation(FRotator(0.0f, Pawn->GetController()->GetControlRotation().Yaw, 0.0f));
 	}
 
-	return Melee->TryAttackWith(Swing);
+	return Melee->TryAttackWith(Swing, true);
 }
 
 void UDevourAberrationComponent::EndActive()

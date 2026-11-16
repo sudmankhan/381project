@@ -2,6 +2,7 @@
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
 #include "DevourHitFeedbackComponent.h"
+#include "DevourEnemyAIController.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
@@ -23,6 +24,14 @@ ADevourEnemy::ADevourEnemy()
 
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->MaxWalkSpeed = 350.0f;
+
+	// placeholder swing numbers, slow windup so it reads as a telegraph
+	Melee->Attack.Damage = 10.0f;
+	Melee->Attack.WindupTime = 0.5f;
+	Melee->Attack.RecoveryTime = 0.6f;
+
+	AIControllerClass = ADevourEnemyAIController::StaticClass();
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 
 	// placeholder look so a fresh enemy isn't invisible, bp children override
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MeshFinder(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
@@ -64,7 +73,11 @@ void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float
 			const bool bHeavy = -Delta >= HealthComp->MaxHealth * HeavyHitFraction;
 			if (UAnimMontage* Reaction = bHeavy ? HitReactHeavy : HitReactLight)
 			{
-				PlayAnimMontage(Reaction);
+				const float ReactTime = PlayAnimMontage(Reaction);
+				if (ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController()))
+				{
+					AI->NotifyStaggered(ReactTime > 0.0f ? ReactTime : 0.3f);
+				}
 			}
 		}
 		OnDamaged(NewHealth, Delta);
@@ -102,6 +115,12 @@ bool ADevourEnemy::Devour(AActor* Eater)
 void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
 	OnKilled(Killer);
+
+	if (ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController()))
+	{
+		AI->NotifyDied();
+	}
+	DetachFromControllerPendingDestroy();
 
 	// corpse shouldn't block the player
 	GetCharacterMovement()->DisableMovement();

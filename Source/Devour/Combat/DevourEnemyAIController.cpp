@@ -1,0 +1,161 @@
+#include "DevourEnemyAIController.h"
+#include "DevourEnemy.h"
+#include "DevourHealthComponent.h"
+#include "DevourMeleeComponent.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Navigation/PathFollowingComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Devour.h"
+
+ADevourEnemyAIController::ADevourEnemyAIController()
+{
+	PrimaryActorTick.bCanEverTick = false;
+}
+
+void ADevourEnemyAIController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+
+	State = EDevourAIState::Idle;
+	// random start so a crowd doesn't all think on the same frame
+	const float Jitter = FMath::FRandRange(0.0f, ThinkInterval);
+	GetWorldTimerManager().SetTimer(ThinkTimer, this, &ADevourEnemyAIController::Think, ThinkInterval, true, Jitter);
+}
+
+void ADevourEnemyAIController::OnUnPossess()
+{
+	GetWorldTimerManager().ClearTimer(ThinkTimer);
+	Super::OnUnPossess();
+}
+
+void ADevourEnemyAIController::SetState(EDevourAIState NewState, float Duration)
+{
+	State = NewState;
+	StateEndTime = GetWorld()->GetTimeSeconds() + Duration;
+}
+
+void ADevourEnemyAIController::NotifyStaggered(float Duration)
+{
+	const ADevourEnemy* Enemy = Cast<ADevourEnemy>(GetPawn());
+	if (!Enemy || Enemy->IsPassive() || State == EDevourAIState::Dead || State == EDevourAIState::Attack || State == EDevourAIState::Stagger)
+	{
+		return;
+	}
+
+	StopMovement();
+	SetState(EDevourAIState::Stagger, Duration);
+}
+
+void ADevourEnemyAIController::NotifyDied()
+{
+	GetWorldTimerManager().ClearTimer(ThinkTimer);
+	StopMovement();
+	State = EDevourAIState::Dead;
+}
+
+void ADevourEnemyAIController::Think()
+{
+	ADevourEnemy* Enemy = Cast<ADevourEnemy>(GetPawn());
+	UWorld* World = GetWorld();
+	if (!Enemy || !World || State == EDevourAIState::Dead || Enemy->IsPassive())
+	{
+		return;
+	}
+
+	const double Now = World->GetTimeSeconds();
+
+#if ENABLE_DRAW_DEBUG
+	if (bDebugAI)
+	{
+		const UEnum* StateEnum = StaticEnum<EDevourAIState>();
+		DrawDebugString(World, Enemy->GetActorLocation() + FVector(0.0f, 0.0f, 140.0f),
+			StateEnum ? StateEnum->GetNameStringByValue(static_cast<int64>(State)) : TEXT("?"), nullptr, FColor::Yellow, ThinkInterval * 1.5f);
+	}
+#endif
+
+	UDevourMeleeComponent* Melee = Enemy->GetMelee();
+
+	// stagger and recover just wait out their timers
+	if (State == EDevourAIState::Stagger)
+	{
+		if (Now >= StateEndTime)
+		{
+			SetState(EDevourAIState::Chase);
+		}
+		return;
+	}
+	if (State == EDevourAIState::Attack)
+	{
+		if (!Melee->IsAttacking())
+		{
+			SetState(EDevourAIState::Recover, RecoverDelay);
+		}
+		return;
+	}
+	if (State == EDevourAIState::Recover)
+	{
+		if (Now >= StateEndTime)
+		{
+			SetState(EDevourAIState::Chase);
+		}
+		return;
+	}
+
+	APawn* Target = UGameplayStatics::GetPlayerPawn(this, 0);
+	const UDevourHealthComponent* TargetHealth = Target ? Target->FindComponentByClass<UDevourHealthComponent>() : nullptr;
+	if (!Target || (TargetHealth && TargetHealth->IsDead()))
+	{
+		if (State != EDevourAIState::Idle)
+		{
+			StopMovement();
+			SetState(EDevourAIState::Idle);
+		}
+		return;
+	}
+
+	const float Dist = FVector::Dist2D(Enemy->GetActorLocation(), Target->GetActorLocation());
+
+	if (State == EDevourAIState::Idle)
+	{
+		if (Dist > AggroRange)
+		{
+			return;
+		}
+		SetState(EDevourAIState::Chase);
+	}
+
+	// chase
+	if (Dist > LoseRange)
+	{
+		StopMovement();
+		SetState(EDevourAIState::Idle);
+		return;
+	}
+
+	// sphere sits Range out front with Radius, half the radius leaves margin so swings connect
+	const float AttackReach = Melee->Attack.Range + Melee->Attack.Radius * 0.5f;
+	if (Dist <= AttackReach)
+	{
+		StopMovement();
+		const FVector ToTarget = Target->GetActorLocation() - Enemy->GetActorLocation();
+		Enemy->SetActorRotation(FRotator(0.0f, ToTarget.Rotation().Yaw, 0.0f));
+		if (Melee->TryAttack())
+		{
+			SetState(EDevourAIState::Attack);
+		}
+		return;
+	}
+
+	if (GetMoveStatus() != EPathFollowingStatus::Moving || Now >= NextRepathTime)
+	{
+		NextRepathTime = Now + 0.4;
+		const EPathFollowingRequestResult::Type Result = MoveToActor(Target, AttackReach * 0.7f);
+		if (Result == EPathFollowingRequestResult::Failed && !bWarnedNoPath)
+		{
+			bWarnedNoPath = true;
+			UE_LOG(LogDevour, Warning, TEXT("%s can't path to the player, is there a navmesh bounds volume in this level?"), *GetNameSafe(Enemy));
+		}
+	}
+}

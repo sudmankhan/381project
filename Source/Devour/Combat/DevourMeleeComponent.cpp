@@ -1,6 +1,7 @@
 #include "DevourMeleeComponent.h"
 #include "DevourHealthComponent.h"
 #include "AnimNotify_DevourHit.h"
+#include "DevourEnemy.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -144,6 +145,12 @@ void UDevourMeleeComponent::ResolveHit()
 				continue;
 			}
 			Hit.Add(Target);
+
+			// enemies don't hurt each other
+			if (Owner->IsA<ADevourEnemy>() && Target->IsA<ADevourEnemy>())
+			{
+				continue;
+			}
 
 			UGameplayStatics::ApplyDamage(Target, ActiveAttack.Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
 

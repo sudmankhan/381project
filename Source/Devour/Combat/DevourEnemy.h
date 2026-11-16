@@ -41,6 +41,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy")
 	bool IsDevourable() const { return bDevourable; }
 
+	/** passive enemies never chase or attack, tick on for tutorial dummies */
+	UFUNCTION(BlueprintPure, Category = "Enemy")
+	bool IsPassive() const { return bPassive; }
+
 	/** hand the elite's traits to the eater and remove the corpse. false if not devourable */
 	UFUNCTION(BlueprintCallable, Category = "Enemy")
 	bool Devour(AActor* Eater);
@@ -58,6 +62,9 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	EDevourEnemyTier Tier = EDevourEnemyTier::Regular;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
+	bool bPassive = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Death", meta = (ClampMin = 0, Units = "s"))
 	float CorpseLifetime = 5.0f;

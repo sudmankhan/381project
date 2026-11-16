@@ -26,6 +26,15 @@ void UDevourHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Dam
 		return;
 	}
 
+	if (DamageModifier.IsBound())
+	{
+		Damage = DamageModifier.Execute(Damage, DamageCauser);
+		if (Damage <= 0.0f)
+		{
+			return;
+		}
+	}
+
 	const float OldHealth = Health;
 	Health = FMath::Clamp(Health - Damage, 0.0f, MaxHealth);
 	OnHealthChanged.Broadcast(this, Health, Health - OldHealth);

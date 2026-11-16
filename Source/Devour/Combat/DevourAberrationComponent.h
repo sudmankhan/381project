@@ -58,6 +58,70 @@ struct FDevourCleaveSettings
 	float RangeBuffMultiplier = 1.5f;
 };
 
+// dash, then a window of faster swings that heal a flat amount per hit
+USTRUCT(BlueprintType)
+struct FDevourFeastSettings
+{
+	GENERATED_BODY()
+
+	/** exact distance covered, no matter the friction or braking */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast", meta = (ClampMin = 0, Units = "cm"))
+	float DashDistance = 600.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast", meta = (ClampMin = 0.05, Units = "s"))
+	float DashDuration = 0.25f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast", meta = (ClampMin = 1))
+	float AttackSpeedMultiplier = 1.5f;
+
+	/** flat, not a percentage. per target hit */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast", meta = (ClampMin = 0))
+	float LifestealPerHit = 5.0f;
+};
+
+// channeled slam down a rectangle in front of the owner. damage scales off the equipped form's attack
+USTRUCT(BlueprintType)
+struct FDevourQuakeSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0))
+	float DamageMultiplier = 3.0f;
+
+	/** how far the rectangle reaches from the owner */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 1, Units = "cm"))
+	float Length = 600.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 1, Units = "cm"))
+	float Width = 250.0f;
+
+	/** total vertical size of the box */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 1, Units = "cm"))
+	float Height = 100.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, Units = "cm/s"))
+	float Knockback = 900.0f;
+
+	/** walk speed while channeling, 0.5 = 50% slower */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, ClampMax = 1))
+	float ChannelMoveSpeedMultiplier = 0.25f;
+
+	/** the hit lands at the end. the telegraph shows the whole time */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, Units = "s"))
+	float ChannelTime = 2.0f;
+};
+
+// the aberration's duration is the parry window
+USTRUCT(BlueprintType)
+struct FDevourCarapaceSettings
+{
+	GENERATED_BODY()
+
+	/** 1 sends back what you would have taken */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace", meta = (ClampMin = 0))
+	float ReflectMultiplier = 1.0f;
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourAberrationEvent, EDevourAberration, Aberration);
 
 // holds the one equipped aberration (set by devouring an elite, debug keys for now) and the RMB activation.
@@ -76,6 +140,15 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations|Cleave")
 	FDevourCleaveSettings Cleave;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations|Feast")
+	FDevourFeastSettings Feast;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations|Quake")
+	FDevourQuakeSettings Quake;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Aberrations|Carapace")
+	FDevourCarapaceSettings Carapace;
 
 	UPROPERTY(BlueprintAssignable, Category = "Aberrations")
 	FDevourAberrationEvent OnEquipped;
@@ -104,22 +177,46 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Aberrations")
 	bool IsAberrationActive() const { return bActive; }
 
+	/** true while quake is winding up, owner can't act */
+	UFUNCTION(BlueprintPure, Category = "Aberrations")
+	bool IsChanneling() const { return bChanneling; }
+
 	/** null when the slot is empty */
 	const FDevourAberrationData* GetEquippedData() const { return Aberrations.Find(Equipped); }
 
 protected:
 
+	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 
 	void EndActive();
 
-	// cleave's perk, applies to whatever weapon is equipped
-	void ApplyRangeBuff();
+	// perks that ride on the running aberration, applies to whatever weapon is equipped
+	void ApplyBuffs();
 
 	// false if the swing couldn't start, so the cooldown isn't spent
 	bool DoCleave();
+
+	void DoFeast();
+	void DoQuake();
+	void ResolveQuake();
+	void UpdateQuakeBox();
+	void DoCarapace();
+
+	UFUNCTION()
+	void HandleAttackHit(AActor* Target, FVector ImpactPoint);
+
+	// parry hook on the health comp
+	float ModifyIncomingDamage(float Damage, AActor* Causer);
+
+	FTimerHandle QuakeTimer;
+	FVector QuakeOrigin = FVector::ZeroVector;
+	FQuat QuakeRotation = FQuat::Identity;
+	bool bChanneling = false;
+	float QuakeSavedSpeed = 0.0f;
 
 	EDevourAberration Equipped = EDevourAberration::None;
 

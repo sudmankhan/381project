@@ -378,7 +378,7 @@ void ADevourCharacter::DoJumpEnd()
 
 void ADevourCharacter::DoAttack()
 {
-	if (!Melee || Melee->IsAttacking() || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer))
+	if (!Melee || Melee->IsAttacking() || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
 	{
 		return;
 	}
@@ -425,7 +425,7 @@ ADevourEnemy* ADevourCharacter::FindDevourTarget() const
 
 void ADevourCharacter::DoDevourStart()
 {
-	if ((Health && Health->IsDead()) || (Melee && Melee->IsAttacking()))
+	if ((Health && Health->IsDead()) || (Melee && Melee->IsAttacking()) || (Aberrations && Aberrations->IsChanneling()))
 	{
 		return;
 	}

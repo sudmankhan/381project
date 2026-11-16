@@ -4,6 +4,14 @@
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/DamageType.h"
+#include "DrawDebugHelpers.h"
+#include "GameFramework/RootMotionSource.h"
 
 namespace
 {
@@ -19,14 +27,30 @@ namespace
 
 UDevourAberrationComponent::UDevourAberrationComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	// only ticks while quake channels
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 
 	// placeholder cooldowns, long on purpose. tune in bp
 	//                                                  name       cooldown duration
 	Aberrations.Add(EDevourAberration::Cleave,   MakeAberration(TEXT("Cleave"),   20.f, 5.f));
-	Aberrations.Add(EDevourAberration::Feast,    MakeAberration(TEXT("Feast"),    25.f, 6.f));
-	Aberrations.Add(EDevourAberration::Quake,    MakeAberration(TEXT("Quake"),    30.f, 0.f));
-	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 15.f, 3.f));
+	Aberrations.Add(EDevourAberration::Feast,    MakeAberration(TEXT("Feast"),    20.f, 6.f));
+	Aberrations.Add(EDevourAberration::Quake,    MakeAberration(TEXT("Quake"),    20.f, 0.f));
+	// duration is the parry window, has to stay under the cooldown
+	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 3.f, 1.f));
+}
+
+void UDevourAberrationComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (const AActor* Owner = GetOwner())
+	{
+		if (UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>())
+		{
+			Melee->OnAttackHit.AddDynamic(this, &UDevourAberrationComponent::HandleAttackHit);
+		}
+	}
 }
 
 float UDevourAberrationComponent::GetCooldownRemaining(EDevourAberration Aberration) const
@@ -89,6 +113,15 @@ bool UDevourAberrationComponent::TryActivate()
 			return false;
 		}
 		break;
+	case EDevourAberration::Feast:
+		DoFeast();
+		break;
+	case EDevourAberration::Quake:
+		DoQuake();
+		break;
+	case EDevourAberration::Carapace:
+		DoCarapace();
+		break;
 	default:
 		break;
 	}
@@ -102,12 +135,12 @@ bool UDevourAberrationComponent::TryActivate()
 		World->GetTimerManager().SetTimer(ActiveTimer, this, &UDevourAberrationComponent::EndActive, Data->Duration, false);
 	}
 
-	ApplyRangeBuff();
+	ApplyBuffs();
 	OnActivated.Broadcast(Equipped);
 	return true;
 }
 
-void UDevourAberrationComponent::ApplyRangeBuff()
+void UDevourAberrationComponent::ApplyBuffs()
 {
 	const AActor* Owner = GetOwner();
 	UDevourMeleeComponent* Melee = Owner ? Owner->FindComponentByClass<UDevourMeleeComponent>() : nullptr;
@@ -117,8 +150,184 @@ void UDevourAberrationComponent::ApplyRangeBuff()
 	}
 
 	// follows the running aberration, not the equipped form. forms are just the weapon it's applied to
-	const bool bBuffed = bActive && ActiveAberration == EDevourAberration::Cleave;
-	Melee->SetRangeMultiplier(bBuffed ? Cleave.RangeBuffMultiplier : 1.0f);
+	const bool bCleave = bActive && ActiveAberration == EDevourAberration::Cleave;
+	const bool bFeast = bActive && ActiveAberration == EDevourAberration::Feast;
+	Melee->SetRangeMultiplier(bCleave ? Cleave.RangeBuffMultiplier : 1.0f);
+	Melee->SetAttackSpeedMultiplier(bFeast ? Feast.AttackSpeedMultiplier : 1.0f);
+}
+
+void UDevourAberrationComponent::DoFeast()
+{
+	// dash the way you're steering, straight back if you're standing still
+	ACharacter* Character = Cast<ACharacter>(GetOwner());
+	if (!Character)
+	{
+		return;
+	}
+	FVector Dir = Character->GetCharacterMovement()->GetLastInputVector().GetSafeNormal2D();
+	if (Dir.IsNearlyZero())
+	{
+		Dir = -Character->GetActorForwardVector();
+	}
+
+	// root motion move so the distance is exact, a launch gets eaten by friction and varies
+	UCharacterMovementComponent* Move = Character->GetCharacterMovement();
+	const FVector Start = Character->GetActorLocation();
+	TSharedPtr<FRootMotionSource_MoveToForce> Dash = MakeShared<FRootMotionSource_MoveToForce>();
+	Dash->InstanceName = TEXT("DevourFeastDash");
+	Dash->AccumulateMode = ERootMotionAccumulateMode::Override;
+	Dash->Priority = 5;
+	Dash->StartLocation = Start;
+	Dash->TargetLocation = Start + Dir * Feast.DashDistance;
+	Dash->Duration = FMath::Max(Feast.DashDuration, 0.05f);
+	Dash->bRestrictSpeedToExpected = false;
+	Dash->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
+	Dash->FinishVelocityParams.ClampVelocity = 0.0f;
+	Move->ApplyRootMotionSource(Dash);
+}
+
+void UDevourAberrationComponent::HandleAttackHit(AActor* Target, FVector ImpactPoint)
+{
+	if (!bActive || ActiveAberration != EDevourAberration::Feast)
+	{
+		return;
+	}
+	if (UDevourHealthComponent* Health = GetOwner()->FindComponentByClass<UDevourHealthComponent>())
+	{
+		Health->Heal(Feast.LifestealPerHit);
+	}
+}
+
+void UDevourAberrationComponent::DoQuake()
+{
+	AActor* Owner = GetOwner();
+
+	// box follows the owner and the camera yaw, tick keeps it (and the telegraph) current
+	UpdateQuakeBox();
+	SetComponentTickEnabled(true);
+
+	// can still walk while channeling, just slower
+	bChanneling = true;
+	if (const ACharacter* Character = Cast<ACharacter>(Owner))
+	{
+		UCharacterMovementComponent* Move = Character->GetCharacterMovement();
+		QuakeSavedSpeed = Move->MaxWalkSpeed;
+		Move->MaxWalkSpeed = QuakeSavedSpeed * Quake.ChannelMoveSpeedMultiplier;
+	}
+
+	GetWorld()->GetTimerManager().SetTimer(QuakeTimer, this, &UDevourAberrationComponent::ResolveQuake, FMath::Max(Quake.ChannelTime, KINDA_SMALL_NUMBER), false);
+}
+
+void UDevourAberrationComponent::UpdateQuakeBox()
+{
+	const AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+	// camera yaw, not actor yaw, since the actor turns toward its walk direction
+	float Yaw = Owner->GetActorRotation().Yaw;
+	if (const APawn* Pawn = Cast<APawn>(Owner); Pawn && Pawn->GetController())
+	{
+		Yaw = Pawn->GetController()->GetControlRotation().Yaw;
+	}
+	QuakeOrigin = Owner->GetActorLocation();
+	QuakeRotation = FRotator(0.0f, Yaw, 0.0f).Quaternion();
+}
+
+void UDevourAberrationComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	if (!bChanneling)
+	{
+		SetComponentTickEnabled(false);
+		return;
+	}
+	UpdateQuakeBox();
+
+#if ENABLE_DRAW_DEBUG
+	// placeholder telegraph until there's a decal
+	const FVector Forward = QuakeRotation.GetForwardVector();
+	DrawDebugBox(GetWorld(), QuakeOrigin + Forward * Quake.Length * 0.5f, FVector(Quake.Length * 0.5f, Quake.Width * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Orange, false, 0.0f, 0, 6.0f);
+#endif
+}
+
+void UDevourAberrationComponent::ResolveQuake()
+{
+	// last update so the hit matches what the telegraph showed
+	UpdateQuakeBox();
+	bChanneling = false;
+	SetComponentTickEnabled(false);
+
+	AActor* Owner = GetOwner();
+	UWorld* World = GetWorld();
+	if (!Owner || !World)
+	{
+		return;
+	}
+	// restore even if dead so the saved speed isn't lost
+	if (const ACharacter* Character = Cast<ACharacter>(Owner))
+	{
+		Character->GetCharacterMovement()->MaxWalkSpeed = QuakeSavedSpeed;
+	}
+	if (const UDevourHealthComponent* OwnerHealth = Owner->FindComponentByClass<UDevourHealthComponent>(); OwnerHealth && OwnerHealth->IsDead())
+	{
+		return;
+	}
+
+	const UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>();
+	const float Damage = (Melee ? Melee->Attack.Damage : 25.0f) * Quake.DamageMultiplier;
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourQuake), false, Owner);
+	TArray<FOverlapResult> Overlaps;
+	const FVector Forward = QuakeRotation.GetForwardVector();
+	World->OverlapMultiByObjectType(Overlaps, QuakeOrigin + Forward * Quake.Length * 0.5f, QuakeRotation,
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(FVector(Quake.Length * 0.5f, Quake.Width * 0.5f, Quake.Height * 0.5f)), Params);
+
+	TSet<AActor*> Hit;
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Target = Overlap.GetActor();
+		if (!Target || Hit.Contains(Target))
+		{
+			continue;
+		}
+		Hit.Add(Target);
+
+		UGameplayStatics::ApplyDamage(Target, Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+
+		// same rule as melee, the dying get ragdolled not launched
+		const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();
+		if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !(TargetHealth && TargetHealth->IsDead()) && Quake.Knockback > 0.0f)
+		{
+			const FVector Away = (Target->GetActorLocation() - QuakeOrigin).GetSafeNormal2D();
+			TargetCharacter->LaunchCharacter(Away * Quake.Knockback + FVector(0.0f, 0.0f, Quake.Knockback * 0.3f), true, true);
+		}
+	}
+
+#if ENABLE_DRAW_DEBUG
+	DrawDebugBox(World, QuakeOrigin + Forward * Quake.Length * 0.5f, FVector(Quake.Length * 0.5f, Quake.Width * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Red, false, 0.3f, 0, 4.0f);
+#endif
+}
+
+void UDevourAberrationComponent::DoCarapace()
+{
+	if (UDevourHealthComponent* Health = GetOwner()->FindComponentByClass<UDevourHealthComponent>())
+	{
+		Health->DamageModifier.BindUObject(this, &UDevourAberrationComponent::ModifyIncomingDamage);
+	}
+}
+
+float UDevourAberrationComponent::ModifyIncomingDamage(float Damage, AActor* Causer)
+{
+	// parried: nothing lands, and the attacker eats it
+	AActor* Owner = GetOwner();
+	if (Causer && Causer != Owner)
+	{
+		UGameplayStatics::ApplyDamage(Causer, Damage * Carapace.ReflectMultiplier, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+	}
+	return 0.0f;
 }
 
 bool UDevourAberrationComponent::DoCleave()
@@ -148,7 +357,14 @@ bool UDevourAberrationComponent::DoCleave()
 void UDevourAberrationComponent::EndActive()
 {
 	bActive = false;
-	ApplyRangeBuff();
+	if (const AActor* Owner = GetOwner())
+	{
+		if (UDevourHealthComponent* Health = Owner->FindComponentByClass<UDevourHealthComponent>())
+		{
+			Health->DamageModifier.Unbind();
+		}
+	}
+	ApplyBuffs();
 	OnEnded.Broadcast(ActiveAberration);
 }
 
@@ -157,6 +373,7 @@ void UDevourAberrationComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ActiveTimer);
+		World->GetTimerManager().ClearTimer(QuakeTimer);
 	}
 	Super::EndPlay(EndPlayReason);
 }

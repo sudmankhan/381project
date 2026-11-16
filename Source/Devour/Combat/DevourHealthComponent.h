@@ -11,6 +11,9 @@ class AController;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FDevourHealthChanged, UDevourHealthComponent*, HealthComp, float, NewHealth, float, Delta);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourDeath, UDevourHealthComponent*, HealthComp, AActor*, Killer);
 
+// lets something rewrite incoming damage before it lands. return the new amount, 0 cancels
+DECLARE_DELEGATE_RetVal_TwoParams(float, FDevourDamageModifier, float /*Damage*/, AActor* /*Causer*/);
+
 // hooks the engine's damage event, so anything calling ApplyDamage just works
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
 class UDevourHealthComponent : public UActorComponent
@@ -30,6 +33,9 @@ public:
 	/** fires once */
 	UPROPERTY(BlueprintAssignable, Category = "Health")
 	FDevourDeath OnDeath;
+
+	/** single slot, carapace owns it while parrying */
+	FDevourDamageModifier DamageModifier;
 
 	UFUNCTION(BlueprintPure, Category = "Health")
 	float GetHealth() const { return Health; }

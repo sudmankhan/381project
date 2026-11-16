@@ -104,6 +104,22 @@ protected:
 
 	void DoEquipAberration(EDevourAberration Aberration);
 
+	/** hold to eat a nearby elite corpse */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DevourAction;
+
+	UPROPERTY(EditAnywhere, Category="Devour", meta = (ClampMin = 0, Units = "cm"))
+	float DevourRange = 200.0f;
+
+	UPROPERTY(EditAnywhere, Category="Devour", meta = (ClampMin = 0, Units = "s"))
+	float DevourHoldTime = 1.5f;
+
+	FTimerHandle DevourTimer;
+	TWeakObjectPtr<class ADevourEnemy> DevourTarget;
+
+	ADevourEnemy* FindDevourTarget() const;
+	void FinishDevour();
+
 	/** only aberration swings that connect shake the camera */
 	UPROPERTY(EditAnywhere, Category="Aberration|Shake")
 	float AberrationShakeStrength = 8.0f;
@@ -191,6 +207,13 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoAberration();
+
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoDevourStart();
+
+	/** letting go early cancels */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoDevourStop();
 
 public:
 

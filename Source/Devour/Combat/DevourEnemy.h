@@ -2,12 +2,21 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "DevourFormComponent.h"
+#include "DevourAberrationComponent.h"
 #include "DevourEnemy.generated.h"
 
 class UDevourHealthComponent;
 class UDevourMeleeComponent;
 class UDevourHitFeedbackComponent;
 class UAnimMontage;
+
+UENUM(BlueprintType)
+enum class EDevourEnemyTier : uint8
+{
+	Regular,
+	Elite
+};
 
 // placeable as is. no ai yet, melee comp is already on for it
 UCLASS()
@@ -25,12 +34,37 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy")
 	UDevourMeleeComponent* GetMelee() const { return Melee; }
 
+	UFUNCTION(BlueprintPure, Category = "Enemy")
+	EDevourEnemyTier GetTier() const { return Tier; }
+
+	/** dead elite whose corpse is still around. only these can be devoured */
+	UFUNCTION(BlueprintPure, Category = "Enemy")
+	bool IsDevourable() const { return bDevourable; }
+
+	/** hand the elite's traits to the eater and remove the corpse. false if not devourable */
+	UFUNCTION(BlueprintCallable, Category = "Enemy")
+	bool Devour(AActor* Eater);
+
 protected:
+
+	/** what an elite gives up when devoured. stand-ins until classes exist */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Devour")
+	EDevourForm GrantedForm = EDevourForm::Base;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Devour")
+	EDevourAberration GrantedAberration = EDevourAberration::None;
 
 	virtual void BeginPlay() override;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
+	EDevourEnemyTier Tier = EDevourEnemyTier::Regular;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Death", meta = (ClampMin = 0, Units = "s"))
 	float CorpseLifetime = 5.0f;
+
+	/** elites hang around longer so there's time to reach them */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Death", meta = (ClampMin = 0, Units = "s"))
+	float EliteCorpseLifetime = 30.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React")
 	TObjectPtr<UAnimMontage> HitReactLight;
@@ -51,6 +85,8 @@ protected:
 	void OnKilled(AActor* Killer);
 
 private:
+
+	bool bDevourable = false;
 
 	UFUNCTION()
 	void HandleHealthChanged(UDevourHealthComponent* HealthComp, float NewHealth, float Delta);

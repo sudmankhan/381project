@@ -16,6 +16,9 @@
 #include "Combat/DevourMeleeComponent.h"
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourHitFeedbackComponent.h"
+#include "Combat/DevourEnemy.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
 #include "UI/DevourFormHUD.h"
 #include "Blueprint/UserWidget.h"
 #include "DrawDebugHelpers.h"
@@ -130,6 +133,11 @@ void ADevourCharacter::EnsureAttackInput()
 	AberrationAction->ValueType = EInputActionValueType::Boolean;
 	AttackMappingContext->MapKey(AberrationAction, EKeys::RightMouseButton);
 	AttackMappingContext->MapKey(AberrationAction, EKeys::Gamepad_LeftTrigger);
+
+	DevourAction = NewObject<UInputAction>(this, TEXT("DevourDevourAction"));
+	DevourAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(DevourAction, EKeys::E);
+	AttackMappingContext->MapKey(DevourAction, EKeys::Gamepad_FaceButton_Left);
 
 	// stand-ins for devouring an elite. order has to match EDevourAberration
 	const FKey AberrationKeys[] = { EKeys::B, EKeys::Z, EKeys::X, EKeys::C, EKeys::V };
@@ -278,6 +286,8 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
 		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
+		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Started, this, &ADevourCharacter::DoDevourStart);
+		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Completed, this, &ADevourCharacter::DoDevourStop);
 		for (int32 i = 0; i < AberrationEquipActions.Num(); ++i)
 		{
 			EnhancedInputComponent->BindAction(AberrationEquipActions[i], ETriggerEvent::Started, this, &ADevourCharacter::DoEquipAberration, static_cast<EDevourAberration>(i));
@@ -368,7 +378,7 @@ void ADevourCharacter::DoJumpEnd()
 
 void ADevourCharacter::DoAttack()
 {
-	if (!Melee || Melee->IsAttacking() || (Health && Health->IsDead()))
+	if (!Melee || Melee->IsAttacking() || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer))
 	{
 		return;
 	}
@@ -397,6 +407,77 @@ void ADevourCharacter::DoAberration()
 	}
 }
 
+ADevourEnemy* ADevourCharacter::FindDevourTarget() const
+{
+	ADevourEnemy* Best = nullptr;
+	float BestDistSq = FMath::Square(DevourRange);
+	for (TActorIterator<ADevourEnemy> It(GetWorld()); It; ++It)
+	{
+		const float DistSq = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
+		if (It->IsDevourable() && DistSq <= BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+void ADevourCharacter::DoDevourStart()
+{
+	if ((Health && Health->IsDead()) || (Melee && Melee->IsAttacking()))
+	{
+		return;
+	}
+
+	ADevourEnemy* Target = FindDevourTarget();
+	if (!Target)
+	{
+		return;
+	}
+
+	DevourTarget = Target;
+	// rooted while eating so you can't drag the hold across the map
+	GetCharacterMovement()->DisableMovement();
+	GetWorldTimerManager().SetTimer(DevourTimer, this, &ADevourCharacter::FinishDevour, DevourHoldTime, false);
+
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(DebugStatsMessageKey + 1, DevourHoldTime, FColor::Red, TEXT("devouring..."));
+	}
+}
+
+void ADevourCharacter::DoDevourStop()
+{
+	if (!GetWorldTimerManager().IsTimerActive(DevourTimer))
+	{
+		return;
+	}
+	GetWorldTimerManager().ClearTimer(DevourTimer);
+	DevourTarget.Reset();
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	if (GEngine)
+	{
+		GEngine->RemoveOnScreenDebugMessage(DebugStatsMessageKey + 1);
+	}
+}
+
+void ADevourCharacter::FinishDevour()
+{
+	// corpse can expire or get stepped away from mid hold, so recheck
+	ADevourEnemy* Target = DevourTarget.Get();
+	if (Target && FVector::DistSquared(Target->GetActorLocation(), GetActorLocation()) <= FMath::Square(DevourRange))
+	{
+		Target->Devour(this);
+	}
+	DevourTarget.Reset();
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	if (GEngine)
+	{
+		GEngine->RemoveOnScreenDebugMessage(DebugStatsMessageKey + 1);
+	}
+}
+
 void ADevourCharacter::DoEquipAberration(EDevourAberration Aberration)
 {
 	if (Aberrations)
@@ -407,6 +488,10 @@ void ADevourCharacter::DoEquipAberration(EDevourAberration Aberration)
 
 void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
+	// dying mid devour shouldn't pop movement back on
+	GetWorldTimerManager().ClearTimer(DevourTimer);
+	DevourTarget.Reset();
+
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
 		DisableInput(PC);

@@ -71,6 +71,34 @@ void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float
 	}
 }
 
+bool ADevourEnemy::Devour(AActor* Eater)
+{
+	if (!bDevourable || !Eater)
+	{
+		return false;
+	}
+	bDevourable = false;
+
+	if (UDevourFormComponent* Forms = Eater->FindComponentByClass<UDevourFormComponent>())
+	{
+		// base means "no form", don't wipe what the player has on
+		if (GrantedForm != EDevourForm::Base)
+		{
+			Forms->SetForm(GrantedForm);
+		}
+	}
+	if (UDevourAberrationComponent* Aberrations = Eater->FindComponentByClass<UDevourAberrationComponent>())
+	{
+		if (GrantedAberration != EDevourAberration::None)
+		{
+			Aberrations->Equip(GrantedAberration);
+		}
+	}
+
+	Destroy();
+	return true;
+}
+
 void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
 	OnKilled(Killer);
@@ -83,5 +111,8 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	GetMesh()->SetSimulatePhysics(true);
 
-	SetLifeSpan(CorpseLifetime);
+	// regular corpses are just cleanup, only elites can be devoured
+	const bool bElite = Tier == EDevourEnemyTier::Elite;
+	bDevourable = bElite;
+	SetLifeSpan(bElite ? EliteCorpseLifetime : CorpseLifetime);
 }

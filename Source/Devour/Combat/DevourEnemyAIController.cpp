@@ -155,7 +155,9 @@ void ADevourEnemyAIController::Think()
 		if (Result == EPathFollowingRequestResult::Failed && !bWarnedNoPath)
 		{
 			bWarnedNoPath = true;
-			UE_LOG(LogDevour, Warning, TEXT("%s can't path to the player, is there a navmesh bounds volume in this level?"), *GetNameSafe(Enemy));
+			// positions let us tell if one side is off the navmesh (compare against the green area)
+			UE_LOG(LogDevour, Warning, TEXT("%s can't path to the player. enemy at %s, player at %s. is there a navmesh bounds volume covering both, with the navmesh built in the play world?"),
+				*GetNameSafe(Enemy), *Enemy->GetActorLocation().ToCompactString(), *Target->GetActorLocation().ToCompactString());
 		}
 	}
 }

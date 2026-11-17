@@ -39,6 +39,7 @@ public:
 
 	// Preserve authored elite rewards when respawning enemies in later waves.
 	void ConfigureWaveEnemy(EDevourEnemyTier InTier, EDevourForm InForm, EDevourAberration InAberration);
+	void SetRequiresDevour(bool bValue) { bRequiresDevour = bValue; }
 	EDevourForm GetGrantedForm() const { return GrantedForm; }
 	EDevourAberration GetGrantedAberration() const { return GrantedAberration; }
 
@@ -49,6 +50,9 @@ public:
 	/** passive enemies never chase or attack, tick on for tutorial dummies */
 	UFUNCTION(BlueprintPure, Category = "Enemy")
 	bool IsPassive() const { return bPassive; }
+
+	/** designated elite: the wave system holds the next wave until this corpse is devoured. elites only, a regular can't be devoured */
+	bool RequiresDevourToAdvance() const { return bRequiresDevour && Tier == EDevourEnemyTier::Elite; }
 
 	/** hand the elite's traits to the eater and remove the corpse. false if not devourable */
 	UFUNCTION(BlueprintCallable, Category = "Enemy")
@@ -70,6 +74,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
 	bool bPassive = false;
+
+	/** tutorial gate. its corpse never expires and the next wave waits for the devour */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Devour")
+	bool bRequiresDevour = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Death", meta = (ClampMin = 0, Units = "s"))
 	float CorpseLifetime = 5.0f;

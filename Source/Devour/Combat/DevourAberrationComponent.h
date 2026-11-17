@@ -56,6 +56,16 @@ struct FDevourCleaveSettings
 	/** perk: normal swings reach further while the aberration is active (its Duration) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave", meta = (ClampMin = 1))
 	float RangeBuffMultiplier = 1.5f;
+
+	// added per executioner rank
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave|Rank", meta = (ClampMin = 0))
+	float DamagePerRank = 0.3f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave|Rank", meta = (ClampMin = 0))
+	float RadiusPerRank = 0.15f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave|Rank", meta = (ClampMin = 0, Units = "s"))
+	float DurationPerRank = 1.0f;
 };
 
 // dash, then a window of faster swings that heal a flat amount per hit
@@ -77,6 +87,16 @@ struct FDevourFeastSettings
 	/** flat, not a percentage. per target hit */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast", meta = (ClampMin = 0))
 	float LifestealPerHit = 5.0f;
+
+	// added per beast rank
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast|Rank", meta = (ClampMin = 0))
+	float LifestealPerRank = 2.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast|Rank", meta = (ClampMin = 0))
+	float AttackSpeedPerRank = 0.1f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast|Rank", meta = (ClampMin = 0, Units = "s"))
+	float DurationPerRank = 1.0f;
 };
 
 // channeled slam down a rectangle in front of the owner. damage scales off the equipped form's attack
@@ -109,6 +129,19 @@ struct FDevourQuakeSettings
 	/** the hit lands at the end. the telegraph shows the whole time */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, Units = "s"))
 	float ChannelTime = 2.0f;
+
+	// per mauler rank. channel time shrinks, the rest grows
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0))
+	float DamagePerRank = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0, Units = "cm"))
+	float LengthPerRank = 100.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0, Units = "cm"))
+	float WidthPerRank = 50.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0, Units = "s"))
+	float ChannelReductionPerRank = 0.25f;
 };
 
 // the aberration's duration is the parry window
@@ -120,6 +153,16 @@ struct FDevourCarapaceSettings
 	/** 1 sends back what you would have taken */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace", meta = (ClampMin = 0))
 	float ReflectMultiplier = 1.0f;
+
+	// per bulwark rank. window has to stay under the cooldown, so keep these in step
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace|Rank", meta = (ClampMin = 0, Units = "s"))
+	float WindowPerRank = 0.15f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace|Rank", meta = (ClampMin = 0))
+	float ReflectPerRank = 0.25f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace|Rank", meta = (ClampMin = 0, Units = "s"))
+	float CooldownReductionPerRank = 0.4f;
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourAberrationEvent, EDevourAberration, Aberration);
@@ -211,6 +254,14 @@ private:
 
 	// parry hook on the health comp
 	float ModifyIncomingDamage(float Damage, AActor* Causer);
+
+	// rank is read once on activation so a kill mid effect doesn't change numbers under it
+	int32 ActiveRank = 0;
+	float QuakeLength = 0.0f;
+	float QuakeWidth = 0.0f;
+	float QuakeDamageMult = 0.0f;
+	float QuakeChannelTime = 0.0f;
+	float ReflectMult = 0.0f;
 
 	FTimerHandle QuakeTimer;
 	FVector QuakeOrigin = FVector::ZeroVector;

@@ -46,6 +46,22 @@ void UDevourHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Dam
 	}
 }
 
+void UDevourHealthComponent::AddMaxHealth(float Amount)
+{
+	if (Amount <= 0.0f)
+	{
+		return;
+	}
+
+	MaxHealth += Amount;
+	if (!bIsDead)
+	{
+		const float OldHealth = Health;
+		Health = FMath::Min(Health + Amount, MaxHealth);
+		OnHealthChanged.Broadcast(this, Health, Health - OldHealth);
+	}
+}
+
 void UDevourHealthComponent::Heal(float Amount)
 {
 	if (bIsDead || Amount <= 0.0f)

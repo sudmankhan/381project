@@ -1,6 +1,7 @@
 #include "DevourAberrationComponent.h"
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
+#include "DevourProgressionComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
@@ -104,6 +105,30 @@ bool UDevourAberrationComponent::TryActivate()
 		return false;
 	}
 
+	// class kills grow the matching aberration, read once here
+	ActiveRank = 0;
+	if (const UDevourProgressionComponent* Progression = Owner->FindComponentByClass<UDevourProgressionComponent>())
+	{
+		ActiveRank = Progression->GetRankForAberration(Equipped);
+	}
+	float Cooldown = Data->Cooldown;
+	float Duration = Data->Duration;
+	switch (Equipped)
+	{
+	case EDevourAberration::Cleave:
+		Duration += Cleave.DurationPerRank * ActiveRank;
+		break;
+	case EDevourAberration::Feast:
+		Duration += Feast.DurationPerRank * ActiveRank;
+		break;
+	case EDevourAberration::Carapace:
+		Duration += Carapace.WindowPerRank * ActiveRank;
+		Cooldown = FMath::Max(Cooldown - Carapace.CooldownReductionPerRank * ActiveRank, 0.5f);
+		break;
+	default:
+		break;
+	}
+
 	// the effect goes first so a swing that can't start doesn't burn the cooldown
 	switch (Equipped)
 	{
@@ -126,13 +151,13 @@ bool UDevourAberrationComponent::TryActivate()
 		break;
 	}
 
-	ReadyTime.Add(Equipped, World->GetTimeSeconds() + Data->Cooldown);
+	ReadyTime.Add(Equipped, World->GetTimeSeconds() + Cooldown);
 
-	if (Data->Duration > 0.0f)
+	if (Duration > 0.0f)
 	{
 		bActive = true;
 		ActiveAberration = Equipped;
-		World->GetTimerManager().SetTimer(ActiveTimer, this, &UDevourAberrationComponent::EndActive, Data->Duration, false);
+		World->GetTimerManager().SetTimer(ActiveTimer, this, &UDevourAberrationComponent::EndActive, Duration, false);
 	}
 
 	ApplyBuffs();
@@ -153,7 +178,7 @@ void UDevourAberrationComponent::ApplyBuffs()
 	const bool bCleave = bActive && ActiveAberration == EDevourAberration::Cleave;
 	const bool bFeast = bActive && ActiveAberration == EDevourAberration::Feast;
 	Melee->SetRangeMultiplier(bCleave ? Cleave.RangeBuffMultiplier : 1.0f);
-	Melee->SetAttackSpeedMultiplier(bFeast ? Feast.AttackSpeedMultiplier : 1.0f);
+	Melee->SetAttackSpeedMultiplier(bFeast ? Feast.AttackSpeedMultiplier + Feast.AttackSpeedPerRank * ActiveRank : 1.0f);
 }
 
 void UDevourAberrationComponent::DoFeast()
@@ -194,13 +219,18 @@ void UDevourAberrationComponent::HandleAttackHit(AActor* Target, FVector ImpactP
 	}
 	if (UDevourHealthComponent* Health = GetOwner()->FindComponentByClass<UDevourHealthComponent>())
 	{
-		Health->Heal(Feast.LifestealPerHit);
+		Health->Heal(Feast.LifestealPerHit + Feast.LifestealPerRank * ActiveRank);
 	}
 }
 
 void UDevourAberrationComponent::DoQuake()
 {
 	AActor* Owner = GetOwner();
+
+	QuakeLength = Quake.Length + Quake.LengthPerRank * ActiveRank;
+	QuakeWidth = Quake.Width + Quake.WidthPerRank * ActiveRank;
+	QuakeDamageMult = Quake.DamageMultiplier + Quake.DamagePerRank * ActiveRank;
+	QuakeChannelTime = FMath::Max(Quake.ChannelTime - Quake.ChannelReductionPerRank * ActiveRank, 0.5f);
 
 	// box follows the owner and the camera yaw, tick keeps it (and the telegraph) current
 	UpdateQuakeBox();
@@ -215,7 +245,7 @@ void UDevourAberrationComponent::DoQuake()
 		Move->MaxWalkSpeed = QuakeSavedSpeed * Quake.ChannelMoveSpeedMultiplier;
 	}
 
-	GetWorld()->GetTimerManager().SetTimer(QuakeTimer, this, &UDevourAberrationComponent::ResolveQuake, FMath::Max(Quake.ChannelTime, KINDA_SMALL_NUMBER), false);
+	GetWorld()->GetTimerManager().SetTimer(QuakeTimer, this, &UDevourAberrationComponent::ResolveQuake, QuakeChannelTime, false);
 }
 
 void UDevourAberrationComponent::UpdateQuakeBox()
@@ -249,7 +279,7 @@ void UDevourAberrationComponent::TickComponent(float DeltaTime, ELevelTick TickT
 #if ENABLE_DRAW_DEBUG
 	// placeholder telegraph until there's a decal
 	const FVector Forward = QuakeRotation.GetForwardVector();
-	DrawDebugBox(GetWorld(), QuakeOrigin + Forward * Quake.Length * 0.5f, FVector(Quake.Length * 0.5f, Quake.Width * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Orange, false, 0.0f, 0, 6.0f);
+	DrawDebugBox(GetWorld(), QuakeOrigin + Forward * QuakeLength * 0.5f, FVector(QuakeLength * 0.5f, QuakeWidth * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Orange, false, 0.0f, 0, 6.0f);
 #endif
 }
 
@@ -277,13 +307,13 @@ void UDevourAberrationComponent::ResolveQuake()
 	}
 
 	const UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>();
-	const float Damage = (Melee ? Melee->Attack.Damage : 25.0f) * Quake.DamageMultiplier;
+	const float Damage = ((Melee ? Melee->Attack.Damage : 25.0f) + (Melee ? Melee->GetFlatDamageBonus() : 0.0f)) * QuakeDamageMult;
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourQuake), false, Owner);
 	TArray<FOverlapResult> Overlaps;
 	const FVector Forward = QuakeRotation.GetForwardVector();
-	World->OverlapMultiByObjectType(Overlaps, QuakeOrigin + Forward * Quake.Length * 0.5f, QuakeRotation,
-		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(FVector(Quake.Length * 0.5f, Quake.Width * 0.5f, Quake.Height * 0.5f)), Params);
+	World->OverlapMultiByObjectType(Overlaps, QuakeOrigin + Forward * QuakeLength * 0.5f, QuakeRotation,
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(FVector(QuakeLength * 0.5f, QuakeWidth * 0.5f, Quake.Height * 0.5f)), Params);
 
 	TSet<AActor*> Hit;
 	for (const FOverlapResult& Overlap : Overlaps)
@@ -307,12 +337,13 @@ void UDevourAberrationComponent::ResolveQuake()
 	}
 
 #if ENABLE_DRAW_DEBUG
-	DrawDebugBox(World, QuakeOrigin + Forward * Quake.Length * 0.5f, FVector(Quake.Length * 0.5f, Quake.Width * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Red, false, 0.3f, 0, 4.0f);
+	DrawDebugBox(World, QuakeOrigin + Forward * QuakeLength * 0.5f, FVector(QuakeLength * 0.5f, QuakeWidth * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Red, false, 0.3f, 0, 4.0f);
 #endif
 }
 
 void UDevourAberrationComponent::DoCarapace()
 {
+	ReflectMult = Carapace.ReflectMultiplier + Carapace.ReflectPerRank * ActiveRank;
 	if (UDevourHealthComponent* Health = GetOwner()->FindComponentByClass<UDevourHealthComponent>())
 	{
 		Health->DamageModifier.BindUObject(this, &UDevourAberrationComponent::ModifyIncomingDamage);
@@ -325,7 +356,7 @@ float UDevourAberrationComponent::ModifyIncomingDamage(float Damage, AActor* Cau
 	AActor* Owner = GetOwner();
 	if (Causer && Causer != Owner)
 	{
-		UGameplayStatics::ApplyDamage(Causer, Damage * Carapace.ReflectMultiplier, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Causer, Damage * ReflectMult, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
 	}
 	return 0.0f;
 }
@@ -340,8 +371,8 @@ bool UDevourAberrationComponent::DoCleave()
 	}
 
 	FDevourMeleeAttack Swing = Melee->Attack;
-	Swing.Damage *= Cleave.DamageMultiplier;
-	Swing.Radius *= Cleave.RadiusMultiplier;
+	Swing.Damage *= Cleave.DamageMultiplier + Cleave.DamagePerRank * ActiveRank;
+	Swing.Radius *= Cleave.RadiusMultiplier + Cleave.RadiusPerRank * ActiveRank;
 	Swing.KnockbackImpulse *= Cleave.KnockbackMultiplier;
 	Swing.PlayRate *= Cleave.PlayRateMultiplier;
 

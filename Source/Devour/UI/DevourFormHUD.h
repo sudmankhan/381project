@@ -7,6 +7,7 @@
 
 class UTextBlock;
 class UDevourAberrationComponent;
+class UDevourProgressionComponent;
 
 // bottom strip of all forms, active one lit. built in code, no widget bp needed
 UCLASS()
@@ -20,6 +21,8 @@ public:
 	void InitForForms(UDevourFormComponent* InForms);
 
 	void InitForAberrations(UDevourAberrationComponent* InAberrations);
+
+	void InitForProgression(UDevourProgressionComponent* InProgression);
 
 protected:
 
@@ -48,6 +51,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> AberrationLabel;
+
+	void RefreshProgression();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDevourProgressionComponent> Progression;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> ProgressionLabel;
 
 	void RefreshWave();
 	UPROPERTY(Transient)

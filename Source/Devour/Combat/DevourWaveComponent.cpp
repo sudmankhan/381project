@@ -1,6 +1,8 @@
 #include "DevourWaveComponent.h"
 #include "DevourHealthComponent.h"
 #include "DevourCharacter.h"
+#include "DevourEnemySpawner.h"
+#include "DevourWaveDirector.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -23,8 +25,40 @@ void UDevourWaveComponent::BeginPlay()
 
 void UDevourWaveComponent::InitializeEncounter()
 {
-	if (WaveEnemyCounts.IsEmpty()) return;
-	for (TActorIterator<ADevourEnemy> It(GetWorld()); It; ++It)
+	// a director holds the whole wave list, so it wins over spawner actors and placed enemies
+	for (TActorIterator<ADevourWaveDirector> It(GetWorld()); It; ++It)
+	{
+		Director = *It;
+		break;
+	}
+	if (Director)
+	{
+		SpawnerWaveCount = Director->GetLastWave();
+		bUseSpawners = true;
+		if (SpawnerWaveCount == 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s has no rows with an EnemyClass, no waves will run."), *GetNameSafe(Director));
+		}
+	}
+
+	// otherwise spawner actors take over: placed enemies are no longer templates, the spawners define every wave
+	for (TActorIterator<ADevourEnemySpawner> It(GetWorld()); !Director && It; ++It)
+	{
+		if (!It->EnemyClass)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s has no EnemyClass, skipping it."), *GetNameSafe(*It));
+			continue;
+		}
+		Spawners.Add(*It);
+		SpawnerWaveCount = FMath::Max(SpawnerWaveCount, It->Wave);
+	}
+	if (!Director)
+	{
+		bUseSpawners = !Spawners.IsEmpty();
+	}
+
+	if (!bUseSpawners && WaveEnemyCounts.IsEmpty()) return;
+	for (TActorIterator<ADevourEnemy> It(GetWorld()); !bUseSpawners && It; ++It)
 	{
 		ADevourEnemy* Enemy = *It;
 		if (Enemy->IsPassive() || Enemy->GetHealth()->IsDead()) continue;
@@ -39,7 +73,7 @@ void UDevourWaveComponent::InitializeEncounter()
 		TrackEnemy(Enemy);
 	}
 	// Empty levels and tutorial dummy-only rooms do not start an encounter.
-	if (SpawnLocations.IsEmpty()) return;
+	if (!bUseSpawners && SpawnLocations.IsEmpty()) return;
 	if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
 	{
 		if (UDevourHealthComponent* Health = Player->FindComponentByClass<UDevourHealthComponent>())
@@ -53,10 +87,54 @@ void UDevourWaveComponent::InitializeEncounter()
 
 void UDevourWaveComponent::BeginNextWave()
 {
-	if (State == EDevourWaveState::Defeated || CurrentWave >= WaveEnemyCounts.Num()) return;
+	if (State == EDevourWaveState::Defeated || CurrentWave >= GetTotalWaves()) return;
 	++CurrentWave;
 	State = EDevourWaveState::Fighting;
-	PendingSpawns = FMath::Max(0, WaveEnemyCounts[CurrentWave - 1] - ActiveEnemies.Num());
+	if (bUseSpawners)
+	{
+		// every spawner on this wave queues Count enemies
+		WaveQueue.Reset();
+		if (Director)
+		{
+			for (const FDevourWaveEntry& Row : Director->Entries)
+			{
+				if (!Row.EnemyClass || Row.Wave != CurrentWave) continue;
+				for (int32 i = 0; i < Row.Count; ++i)
+				{
+					FDevourWaveSpawn& Entry = WaveQueue.AddDefaulted_GetRef();
+					Entry.EnemyClass = Row.EnemyClass;
+					Entry.Transform = Director->GetSpawnTransform(Row, i);
+					Entry.Tier = Row.Tier;
+					Entry.Form = Row.GrantedForm;
+					Entry.Aberration = Row.GrantedAberration;
+					Entry.MaxHealth = Row.MaxHealth;
+					Entry.bFromSpawner = true;
+					Entry.bRequiresDevour = Row.bRequiresDevour;
+				}
+			}
+		}
+		for (ADevourEnemySpawner* Spawner : Spawners)
+		{
+			if (!Spawner || Spawner->Wave != CurrentWave) continue;
+			for (int32 i = 0; i < Spawner->Count; ++i)
+			{
+				FDevourWaveSpawn& Entry = WaveQueue.AddDefaulted_GetRef();
+				Entry.EnemyClass = Spawner->EnemyClass;
+				Entry.Transform = Spawner->GetActorTransform();
+				Entry.Tier = Spawner->Tier;
+				Entry.Form = Spawner->GrantedForm;
+				Entry.Aberration = Spawner->GrantedAberration;
+				Entry.MaxHealth = Spawner->MaxHealth;
+				Entry.bFromSpawner = true;
+				Entry.bRequiresDevour = Spawner->bRequiresDevour;
+			}
+		}
+		PendingSpawns = WaveQueue.Num();
+	}
+	else
+	{
+		PendingSpawns = FMath::Max(0, WaveEnemyCounts[CurrentWave - 1] - ActiveEnemies.Num());
+	}
 	FailedSpawnAttempts = 0;
 	SpawnIndex = 0;
 	if (PendingSpawns > 0)
@@ -69,7 +147,10 @@ void UDevourWaveComponent::BeginNextWave()
 void UDevourWaveComponent::SpawnNextEnemy()
 {
 	if (State != EDevourWaveState::Fighting || PendingSpawns <= 0) return;
-	const FDevourWaveSpawn& Spawn = SpawnLocations[SpawnIndex++ % SpawnLocations.Num()];
+	// spawner mode drains the queue, old mode cycles the placed enemies' locations
+	const int32 QueueIndex = bUseSpawners ? SpawnIndex % WaveQueue.Num() : 0;
+	const FDevourWaveSpawn Spawn = bUseSpawners ? WaveQueue[QueueIndex] : SpawnLocations[SpawnIndex % SpawnLocations.Num()];
+	++SpawnIndex;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 	Params.bDeferConstruction = true;
@@ -86,8 +167,18 @@ void UDevourWaveComponent::SpawnNextEnemy()
 		return;
 	}
 	Enemy->ConfigureWaveEnemy(Spawn.Tier, Spawn.Form, Spawn.Aberration);
-	Enemy->GetHealth()->MaxHealth = Spawn.MaxHealth;
-	Enemy->GetMelee()->Attack = Spawn.Attack;
+	if (Spawn.bFromSpawner)
+	{
+		// 0 keeps the class's own health
+		if (Spawn.MaxHealth > 0.0f) Enemy->GetHealth()->MaxHealth = Spawn.MaxHealth;
+		Enemy->SetRequiresDevour(Spawn.bRequiresDevour);
+		WaveQueue.RemoveAt(QueueIndex);
+	}
+	else
+	{
+		Enemy->GetHealth()->MaxHealth = Spawn.MaxHealth;
+		Enemy->GetMelee()->Attack = Spawn.Attack;
+	}
 	TrackEnemy(Enemy);
 	--PendingSpawns;
 	FailedSpawnAttempts = 0;
@@ -99,24 +190,37 @@ void UDevourWaveComponent::SpawnNextEnemy()
 void UDevourWaveComponent::TrackEnemy(ADevourEnemy* Enemy)
 {
 	ActiveEnemies.Add(Enemy);
+	if (Enemy->RequiresDevourToAdvance())
+	{
+		GateEnemies.Add(Enemy);
+	}
 	Enemy->GetHealth()->OnDeath.AddUniqueDynamic(this, &UDevourWaveComponent::EnemyDied);
 	Enemy->OnDestroyed.AddUniqueDynamic(this, &UDevourWaveComponent::EnemyDestroyed);
 }
 
 void UDevourWaveComponent::EnemyDied(UDevourHealthComponent* Health, AActor* Killer)
 {
-	EnemyDestroyed(Health->GetOwner());
+	// a dead gate elite stays in GateEnemies until its corpse is devoured
+	if (ActiveEnemies.Remove(Cast<ADevourEnemy>(Health->GetOwner())) > 0) CheckWaveCleared();
 }
 
 void UDevourWaveComponent::EnemyDestroyed(AActor* Enemy)
 {
-	if (ActiveEnemies.Remove(Cast<ADevourEnemy>(Enemy)) > 0) CheckWaveCleared();
+	ADevourEnemy* Dead = Cast<ADevourEnemy>(Enemy);
+	const bool bWasActive = ActiveEnemies.Remove(Dead) > 0;
+	const bool bWasGate = GateEnemies.Remove(Dead) > 0;
+	if (bWasActive || bWasGate) CheckWaveCleared();
 }
 
 void UDevourWaveComponent::CheckWaveCleared()
 {
-	if (State != EDevourWaveState::Fighting || GetEnemiesRemaining() > 0) return;
-	if (CurrentWave >= WaveEnemyCounts.Num())
+	if ((State != EDevourWaveState::Fighting && State != EDevourWaveState::AwaitingDevour) || GetEnemiesRemaining() > 0) return;
+	if (!GateEnemies.IsEmpty())
+	{
+		State = EDevourWaveState::AwaitingDevour;
+		return;
+	}
+	if (CurrentWave >= GetTotalWaves())
 	{
 		State = EDevourWaveState::Completed;
 	}
@@ -132,6 +236,11 @@ void UDevourWaveComponent::PlayerDied(UDevourHealthComponent* Health, AActor* Ki
 	State = EDevourWaveState::Defeated;
 	GetWorld()->GetTimerManager().ClearTimer(WaveTimer);
 	GetWorld()->GetTimerManager().ClearTimer(SpawnTimer);
+}
+
+int32 UDevourWaveComponent::GetTotalWaves() const
+{
+	return bUseSpawners ? SpawnerWaveCount : WaveEnemyCounts.Num();
 }
 
 float UDevourWaveComponent::GetNextWaveTimeRemaining() const

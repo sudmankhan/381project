@@ -252,7 +252,7 @@ void UDevourMeleeComponent::ResolveHit()
 				continue;
 			}
 
-			UGameplayStatics::ApplyDamage(Target, ActiveAttack.Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+			UGameplayStatics::ApplyDamage(Target, ActiveAttack.Damage + FlatDamageBonus,Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
 
 			// don't launch the dying, ragdoll takes over
 			const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();

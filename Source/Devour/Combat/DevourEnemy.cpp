@@ -3,6 +3,7 @@
 #include "DevourMeleeComponent.h"
 #include "DevourHitFeedbackComponent.h"
 #include "DevourEnemyAIController.h"
+#include "DevourProgressionComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
@@ -123,6 +124,15 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 {
 	OnKilled(Killer);
 
+	// class kills grow the killer's matching aberration
+	if (Killer)
+	{
+		if (UDevourProgressionComponent* Progression = Killer->FindComponentByClass<UDevourProgressionComponent>())
+		{
+			Progression->RegisterKill(GrantedForm, Tier == EDevourEnemyTier::Elite);
+		}
+	}
+
 	if (ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController()))
 	{
 		AI->NotifyDied();
@@ -140,5 +150,9 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 	// regular corpses are just cleanup, only elites can be devoured
 	const bool bElite = Tier == EDevourEnemyTier::Elite;
 	bDevourable = bElite;
-	SetLifeSpan(bElite ? EliteCorpseLifetime : CorpseLifetime);
+	// a gate corpse has to wait however long the player takes
+	if (!RequiresDevourToAdvance())
+	{
+		SetLifeSpan(bElite ? EliteCorpseLifetime : CorpseLifetime);
+	}
 }

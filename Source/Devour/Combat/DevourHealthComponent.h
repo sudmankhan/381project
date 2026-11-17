@@ -46,6 +46,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Health")
 	bool IsDead() const { return bIsDead; }
 
+	/** raises the cap and the current health by the same amount, so it isn't a dilution */
+	UFUNCTION(BlueprintCallable, Category = "Health")
+	void AddMaxHealth(float Amount);
+
 	/** no-op once dead */
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	void Heal(float Amount);

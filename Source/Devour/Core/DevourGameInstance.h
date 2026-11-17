@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/GameInstance.h"
+#include "Combat/DevourFormComponent.h"
 #include "DevourGameInstance.generated.h"
 
 class UWorld;
@@ -40,6 +41,14 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "Levels")
 	FDevourUnlocksChanged OnUnlocksChanged;
+
+	/** kill score per enemy class, written by the player's progression component */
+	UPROPERTY(BlueprintReadOnly, Category = "Progression")
+	TMap<EDevourForm, int32> ClassScores;
+
+	/** every kill, any class. drives the flat hp and damage bonus */
+	UPROPERTY(BlueprintReadOnly, Category = "Progression")
+	int32 TotalKills = 0;
 
 	UFUNCTION(BlueprintPure, Category = "Levels")
 	bool IsLevelUnlocked(int32 Index) const;

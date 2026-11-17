@@ -17,6 +17,7 @@
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourHitFeedbackComponent.h"
 #include "Combat/DevourEnemy.h"
+#include "Combat/DevourProgressionComponent.h"
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "UI/DevourFormHUD.h"
@@ -75,6 +76,7 @@ ADevourCharacter::ADevourCharacter()
 	Forms = CreateDefaultSubobject<UDevourFormComponent>(TEXT("Forms"));
 	Aberrations = CreateDefaultSubobject<UDevourAberrationComponent>(TEXT("Aberrations"));
 	HitFeedback = CreateDefaultSubobject<UDevourHitFeedbackComponent>(TEXT("HitFeedback"));
+	Progression = CreateDefaultSubobject<UDevourProgressionComponent>(TEXT("Progression"));
 
 	KnightVisual = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("KnightVisual"));
 	KnightVisual->SetupAttachment(GetMesh());
@@ -240,6 +242,7 @@ void ADevourCharacter::NotifyControllerChanged()
 			FormHUD->AddToViewport();
 			FormHUD->InitForForms(Forms);
 			FormHUD->InitForAberrations(Aberrations);
+			FormHUD->InitForProgression(Progression);
 		}
 	}
 }

@@ -7,6 +7,7 @@
 #include "Components/TextBlock.h"
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourWaveComponent.h"
+#include "Combat/DevourProgressionComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "Engine/World.h"
 
@@ -36,7 +37,20 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			WaveSlot->SetAutoSize(true);
 		}
 
-		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("FormRow"));
+		ProgressionLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ProgressionLabel"));
+		FSlateFontInfo ProgressionFont = ProgressionLabel->GetFont();
+		ProgressionFont.Size = 18;
+		ProgressionLabel->SetFont(ProgressionFont);
+		ProgressionLabel->SetColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.9f, 0.9f)));
+		if (UCanvasPanelSlot* ProgressionSlot = Root->AddChildToCanvas(ProgressionLabel))
+		{
+			ProgressionSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+			ProgressionSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+			ProgressionSlot->SetPosition(FVector2D(30.0f, 30.0f));
+			ProgressionSlot->SetAutoSize(true);
+		}
+
+		UHorizontalBox* Row =WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("FormRow"));
 		if (UCanvasPanelSlot* RowSlot = Root->AddChildToCanvas(Row))
 		{
 			RowSlot->SetAnchors(FAnchors(0.5f, 1.0f));
@@ -91,11 +105,41 @@ void UDevourFormHUD::InitForAberrations(UDevourAberrationComponent* InAberration
 	RefreshAberration();
 }
 
+void UDevourFormHUD::InitForProgression(UDevourProgressionComponent* InProgression)
+{
+	Progression = InProgression;
+	RefreshProgression();
+}
+
 void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	RefreshAberration();
 	RefreshWave();
+	RefreshProgression();
+}
+
+void UDevourFormHUD::RefreshProgression()
+{
+	if (!Progression || !ProgressionLabel)
+	{
+		return;
+	}
+
+	FString Text = FString::Printf(TEXT("Kills: %d   (+%.0f HP, +%.1f dmg)"), Progression->GetTotalKills(), Progression->GetBonusMaxHealth(), Progression->GetBonusDamage());
+
+	// one line per class, named after the aberration it grows
+	const EDevourForm Classes[] = { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark };
+	const UEnum* AberrationEnum = StaticEnum<EDevourAberration>();
+	for (const EDevourForm Class : Classes)
+	{
+		const EDevourAberration Aberration = UDevourProgressionComponent::AberrationForClass(Class);
+		const FString Name = AberrationEnum ? AberrationEnum->GetNameStringByValue(static_cast<int64>(Aberration)) : TEXT("?");
+		const int32 Next = Progression->GetNextRankScore(Class);
+		const FString Progress = Next >= 0 ? FString::Printf(TEXT("%d/%d"), Progression->GetScore(Class), Next) : FString::Printf(TEXT("%d MAX"), Progression->GetScore(Class));
+		Text += FString::Printf(TEXT("\n%s: rank %d/%d   %s"), *Name, Progression->GetRank(Class), Progression->GetMaxRank(), *Progress);
+	}
+	ProgressionLabel->SetText(FText::FromString(Text));
 }
 
 void UDevourFormHUD::RefreshWave()
@@ -113,6 +157,7 @@ void UDevourFormHUD::RefreshWave()
 	{
 	case EDevourWaveState::Completed: Text = TEXT("All waves cleared!"); break;
 	case EDevourWaveState::Defeated: Text = TEXT("Defeated"); break;
+	case EDevourWaveState::AwaitingDevour: Text = TEXT("Devour the elite to continue (hold E)"); break;
 	case EDevourWaveState::SpawnBlocked: Text = TEXT("Wave paused: enemy spawn locations blocked"); break;
 	case EDevourWaveState::BetweenWaves:
 		Text = FString::Printf(TEXT("Wave %d cleared! Next wave in %.0fs"), Waves->GetCurrentWave(), FMath::CeilToFloat(Waves->GetNextWaveTimeRemaining()));

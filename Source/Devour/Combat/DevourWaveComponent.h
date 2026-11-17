@@ -6,10 +6,15 @@
 #include "DevourMeleeComponent.h"
 #include "DevourWaveComponent.generated.h"
 
+class ADevourEnemySpawner;
+class ADevourWaveDirector;
+
 UENUM(BlueprintType)
 enum class EDevourWaveState : uint8
 {
-	Waiting, Fighting, BetweenWaves, Completed, Defeated, SpawnBlocked
+	Waiting, Fighting, BetweenWaves, Completed, Defeated, SpawnBlocked,
+	// wave is clear but a designated elite corpse still has to be devoured
+	AwaitingDevour
 };
 
 // Runtime snapshot of the level's enemy placements. Corpses are never used as spawn templates.
@@ -24,6 +29,9 @@ struct FDevourWaveSpawn
 	UPROPERTY() EDevourAberration Aberration = EDevourAberration::None;
 	UPROPERTY() float MaxHealth = 50.0f;
 	UPROPERTY() FDevourMeleeAttack Attack;
+	// spawner entries use the enemy class's own melee numbers
+	UPROPERTY() bool bFromSpawner = false;
+	UPROPERTY() bool bRequiresDevour = false;
 };
 
 /** Three-wave encounter, using the level's existing enemies and their spawn locations. */
@@ -36,7 +44,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves")
 	bool bEnabled = true;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves")
-	TArray<int32> WaveEnemyCounts = { 5, 7, 9 };
+	TArray<int32> WaveEnemyCounts = { 1, 5, 7, 9 };
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves", meta = (ClampMin = "0.1"))
 	float BetweenWaveDelay = 5.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves", meta = (ClampMin = "0.1"))
@@ -44,8 +52,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Waves")
 	int32 GetCurrentWave() const { return CurrentWave; }
+	/** highest spawner wave when the level has spawners, otherwise the length of WaveEnemyCounts */
 	UFUNCTION(BlueprintPure, Category = "Waves")
-	int32 GetTotalWaves() const { return WaveEnemyCounts.Num(); }
+	int32 GetTotalWaves() const;
 	UFUNCTION(BlueprintPure, Category = "Waves")
 	int32 GetEnemiesRemaining() const { return ActiveEnemies.Num() + PendingSpawns; }
 	UFUNCTION(BlueprintPure, Category = "Waves")
@@ -66,7 +75,15 @@ private:
 	UFUNCTION() void EnemyDestroyed(AActor* Enemy);
 	UFUNCTION() void PlayerDied(UDevourHealthComponent* Health, AActor* Killer);
 	UPROPERTY(Transient) TArray<FDevourWaveSpawn> SpawnLocations;
+	// spawner mode: this wave's queue, built from the level's ADevourEnemySpawner actors
+	UPROPERTY(Transient) TArray<FDevourWaveSpawn> WaveQueue;
+	UPROPERTY(Transient) TArray<TObjectPtr<ADevourEnemySpawner>> Spawners;
+	UPROPERTY(Transient) TObjectPtr<ADevourWaveDirector> Director;
+	bool bUseSpawners = false;
+	int32 SpawnerWaveCount = 0;
 	UPROPERTY(Transient) TSet<TObjectPtr<ADevourEnemy>> ActiveEnemies;
+	// designated elites, alive or dead. the next wave waits until each one is gone (devoured)
+	UPROPERTY(Transient) TSet<TObjectPtr<ADevourEnemy>> GateEnemies;
 	FTimerHandle WaveTimer;
 	FTimerHandle SpawnTimer;
 	EDevourWaveState State = EDevourWaveState::Waiting;

@@ -121,6 +121,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	float GetRangeMultiplier() const { return RangeMultiplier; }
 
+	/** flat damage added to every hit on top of the attack's own number. progression sets it */
+	UFUNCTION(BlueprintCallable, Category = "Melee")
+	void SetFlatDamageBonus(float Bonus) { FlatDamageBonus = FMath::Max(Bonus, 0.0f); }
+
+	UFUNCTION(BlueprintPure, Category = "Melee")
+	float GetFlatDamageBonus() const { return FlatDamageBonus; }
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -157,6 +164,7 @@ private:
 	bool bNotifyDriven = false;
 	float AttackSpeedMultiplier = 1.0f;
 	float RangeMultiplier = 1.0f;
+	float FlatDamageBonus = 0.0f;
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
 	FTimerHandle ComboTransitionTimer;

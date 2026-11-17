@@ -6,6 +6,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "DevourGameMode.generated.h"
 
+class UDevourWaveComponent;
+
 /**
  *  Simple GameMode for a third person game
  */
@@ -18,6 +20,9 @@ public:
 	
 	/** Constructor */
 	ADevourGameMode();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Waves")
+	TObjectPtr<UDevourWaveComponent> Waves;
 };
 
 

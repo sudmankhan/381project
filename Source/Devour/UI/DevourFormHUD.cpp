@@ -6,6 +6,9 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Combat/DevourAberrationComponent.h"
+#include "Combat/DevourWaveComponent.h"
+#include "GameFramework/GameModeBase.h"
+#include "Engine/World.h"
 
 namespace
 {
@@ -19,6 +22,19 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 	{
 		UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = Root;
+
+		WaveLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WaveLabel"));
+		FSlateFontInfo WaveFont = WaveLabel->GetFont();
+		WaveFont.Size = 26;
+		WaveLabel->SetFont(WaveFont);
+		WaveLabel->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.4f)));
+		if (UCanvasPanelSlot* WaveSlot = Root->AddChildToCanvas(WaveLabel))
+		{
+			WaveSlot->SetAnchors(FAnchors(0.5f, 0.0f));
+			WaveSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+			WaveSlot->SetPosition(FVector2D(0.0f, 35.0f));
+			WaveSlot->SetAutoSize(true);
+		}
 
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("FormRow"));
 		if (UCanvasPanelSlot* RowSlot = Root->AddChildToCanvas(Row))
@@ -79,6 +95,33 @@ void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	RefreshAberration();
+	RefreshWave();
+}
+
+void UDevourFormHUD::RefreshWave()
+{
+	if (!WaveLabel) return;
+	const AGameModeBase* Mode = GetWorld()->GetAuthGameMode();
+	const UDevourWaveComponent* Waves = Mode ? Mode->FindComponentByClass<UDevourWaveComponent>() : nullptr;
+	if (!Waves || Waves->GetWaveState() == EDevourWaveState::Waiting)
+	{
+		WaveLabel->SetText(FText::GetEmpty());
+		return;
+	}
+	FString Text;
+	switch (Waves->GetWaveState())
+	{
+	case EDevourWaveState::Completed: Text = TEXT("All waves cleared!"); break;
+	case EDevourWaveState::Defeated: Text = TEXT("Defeated"); break;
+	case EDevourWaveState::SpawnBlocked: Text = TEXT("Wave paused: enemy spawn locations blocked"); break;
+	case EDevourWaveState::BetweenWaves:
+		Text = FString::Printf(TEXT("Wave %d cleared! Next wave in %.0fs"), Waves->GetCurrentWave(), FMath::CeilToFloat(Waves->GetNextWaveTimeRemaining()));
+		break;
+	default:
+		Text = FString::Printf(TEXT("Wave %d / %d   |   %d enemies remaining"), Waves->GetCurrentWave(), Waves->GetTotalWaves(), Waves->GetEnemiesRemaining());
+		break;
+	}
+	WaveLabel->SetText(FText::FromString(Text));
 }
 
 void UDevourFormHUD::RefreshAberration()

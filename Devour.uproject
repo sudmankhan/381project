@@ -17,6 +17,10 @@
 	],
 	"Plugins": [
 		{
+			"Name": "PerformanceCaptureCore",
+			"Enabled": true
+		},
+		{
 			"Name": "ModelingToolsEditorMode",
 			"Enabled": true,
 			"TargetAllowList": [

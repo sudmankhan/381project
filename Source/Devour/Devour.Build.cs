@@ -19,7 +19,9 @@ public class Devour : ModuleRules
 			"GameplayStateTreeModule",
 			"UMG",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"IKRig",
+			"PerformanceCaptureCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

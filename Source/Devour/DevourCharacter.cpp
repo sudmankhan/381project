@@ -24,6 +24,11 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Devour.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "RetargetComponent.h"
+#include "Retargeter/IKRetargeter.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -71,6 +76,20 @@ ADevourCharacter::ADevourCharacter()
 	Aberrations = CreateDefaultSubobject<UDevourAberrationComponent>(TEXT("Aberrations"));
 	HitFeedback = CreateDefaultSubobject<UDevourHitFeedbackComponent>(TEXT("HitFeedback"));
 
+	KnightVisual = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("KnightVisual"));
+	KnightVisual->SetupAttachment(GetMesh());
+	KnightVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	KnightVisual->SetGenerateOverlapEvents(false);
+	KnightRetarget = CreateDefaultSubobject<URetargetComponent>(TEXT("KnightRetarget"));
+	KnightRetarget->bForceOtherMeshesToFollowControlledMesh = false;
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> KnightMeshFinder(TEXT("/Game/Devour/Characters/MedievalKnight/SK_MedievalKnight"));
+	static ConstructorHelpers::FObjectFinder<UIKRetargeter> RetargetFinder(TEXT("/Game/Devour/Characters/MedievalKnight/Retargeting/RTG_MannequinToMedievalKnight"));
+	if (KnightMeshFinder.Succeeded())
+	{
+		KnightVisual->SetSkeletalMeshAsset(KnightMeshFinder.Object);
+	}
+	KnightRetargetAsset = RetargetFinder.Object;
+
 	// debug views only
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
@@ -79,9 +98,50 @@ ADevourCharacter::ADevourCharacter()
 	// are set in the derived blueprint asset named BP_DevourCharacter (to avoid direct content references in C++)
 }
 
+USkeletalMeshComponent* ADevourCharacter::GetVisualMesh() const
+{
+	return bUseMedievalKnight && KnightRetargetAsset && KnightVisual && KnightVisual->GetSkeletalMeshAsset()
+		? KnightVisual.Get() : GetMesh();
+}
+
+void ADevourCharacter::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ConfigureKnightVisual();
+}
+
+void ADevourCharacter::ConfigureKnightVisual()
+{
+	USkeletalMeshComponent* Source = GetMesh();
+	const bool bShowKnight = GetVisualMesh() == KnightVisual;
+	Source->SetVisibility(!bShowKnight, false);
+	Source->SetCastShadow(!bShowKnight);
+	KnightVisual->SetVisibility(bShowKnight, false);
+	KnightRetarget->SetComponentTickEnabled(bShowKnight);
+	if (!bShowKnight)
+	{
+		return;
+	}
+	// The imported knight is almost 3m tall. Fit its reference height to the mannequin.
+	if (const USkeletalMesh* SourceAsset = Source->GetSkeletalMeshAsset())
+	{
+		const float Height = KnightVisual->GetSkeletalMeshAsset()->GetBounds().BoxExtent.Z;
+		const float Scale = SourceAsset->GetBounds().BoxExtent.Z / FMath::Max(Height, 1.0f);
+		KnightVisual->SetRelativeScale3D(FVector(Scale));
+	}
+	// Invisible source still needs full pose evaluation for movement, montages and hit notifies.
+	Source->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	KnightVisual->AddTickPrerequisiteComponent(Source);
+	KnightRetarget->SetSourcePerformerMesh(Source);
+	KnightRetarget->SetControlledMesh(KnightVisual);
+	KnightRetarget->SetRetargetAsset(KnightRetargetAsset);
+	KnightRetarget->InitiateAnimation();
+}
+
 void ADevourCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	ConfigureKnightVisual();
 
 	if (Health)
 	{
@@ -91,6 +151,7 @@ void ADevourCharacter::BeginPlay()
 	if (Melee)
 	{
 		Melee->OnSwingResolved.AddDynamic(this, &ADevourCharacter::HandleSwingResolved);
+		Melee->OnAttackStarted.AddDynamic(this, &ADevourCharacter::HandleAttackStarted);
 	}
 
 	BaseCameraOffset = CameraBoom->SocketOffset;
@@ -300,8 +361,8 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		}
 
 		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ADevourCharacter::DoJumpStart);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ADevourCharacter::DoJumpEnd);
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ADevourCharacter::Move);
@@ -336,6 +397,10 @@ void ADevourCharacter::Look(const FInputActionValue& Value)
 
 void ADevourCharacter::DoMove(float Right, float Forward)
 {
+	if (bLockMovementWhileAttacking && Melee && Melee->IsAttacking())
+	{
+		return;
+	}
 	if (GetController() != nullptr)
 	{
 		// find out which way is forward
@@ -366,6 +431,10 @@ void ADevourCharacter::DoLook(float Yaw, float Pitch)
 
 void ADevourCharacter::DoJumpStart()
 {
+	if (bLockMovementWhileAttacking && Melee && Melee->IsAttacking())
+	{
+		return;
+	}
 	// signal the character to jump
 	Jump();
 }
@@ -376,14 +445,36 @@ void ADevourCharacter::DoJumpEnd()
 	StopJumping();
 }
 
+void ADevourCharacter::HandleAttackStarted()
+{
+	if (!bLockMovementWhileAttacking)
+	{
+		return;
+	}
+	// Clear input already submitted this frame and stop horizontal drift from running.
+	ConsumeMovementInputVector();
+	StopJumping();
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (Movement->IsMovingOnGround())
+	{
+		Movement->StopMovementImmediately();
+	}
+	else
+	{
+		// Preserve falling and gravity when a swing starts in the air.
+		Movement->Velocity.X = 0.0f;
+		Movement->Velocity.Y = 0.0f;
+	}
+}
+
 void ADevourCharacter::DoAttack()
 {
-	if (!Melee || Melee->IsAttacking() || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
+	if (!Melee || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
 	{
 		return;
 	}
 
-	if (bFaceCameraOnAttack && GetController())
+	if (!Melee->IsAttacking() && bFaceCameraOnAttack && GetController())
 	{
 		SetActorRotation(FRotator(0.0f, GetController()->GetControlRotation().Yaw, 0.0f));
 	}

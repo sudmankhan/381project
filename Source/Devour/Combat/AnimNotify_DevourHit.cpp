@@ -11,7 +11,7 @@ void UAnimNotify_DevourHit::Notify(USkeletalMeshComponent* MeshComp, UAnimSequen
 	{
 		if (UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>())
 		{
-			Melee->ResolveHit();
+			Melee->ResolveAnimationHit(Animation);
 		}
 	}
 }

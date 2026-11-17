@@ -7,6 +7,7 @@
 
 class UStaticMesh;
 class UStaticMeshComponent;
+class UAnimSequence;
 
 UENUM(BlueprintType)
 enum class EDevourForm : uint8
@@ -58,6 +59,27 @@ struct FDevourFormData
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourFormChanged, EDevourForm, NewForm);
 
+USTRUCT(BlueprintType)
+struct FDevourFormTiming
+{
+	GENERATED_BODY()
+
+	/** Earliest point in a swing where a queued next attack may blend in. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = 0.1, ClampMax = 0.95))
+	float TransitionFraction = 0.55f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = 0, Units = "s"))
+	float ComboResetTime = 0.8f;
+
+	/** Extra recovery if no next attack was queued. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, meta = (ClampMin = 0, Units = "s"))
+	float RecoveryTime = 0.1f;
+
+	/** Multiplies the form's attack interval for each combo step. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<float> StepIntervalScales;
+};
+
 // pushes the current form's attack into the melee comp and dresses the mesh. ctor numbers are placeholders
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
 class UDevourFormComponent : public UActorComponent
@@ -70,6 +92,68 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms")
 	TMap<EDevourForm, FDevourFormData> Forms;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Timing")
+	TMap<EDevourForm, FDevourFormTiming> FormTimings;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Timing", meta = (ClampMin = 0.2, Units = "s"))
+	float BaseAttackInterval = 0.55f;
+
+	/** Executioner click order. Sequences are wrapped in montages at runtime. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Executioner Combo")
+	TArray<TObjectPtr<UAnimSequence>> ExecutionerAttackSequences;
+
+	/** Used when a sequence has no Devour Hit notify; fraction of its length. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Executioner Combo")
+	TArray<float> ExecutionerHitFractions;
+
+	/** Desired spacing between queued swings, before attack-speed buffs. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Executioner Combo", meta = (ClampMin = 0.15, ClampMax = 1, Units = "s"))
+	float ExecutionerAttackInterval = 0.60f;
+
+	/** Short crossfade keeps rapid chains responsive without snapping poses. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Executioner Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
+	float ExecutionerBlendTime = 0.08f;
+
+	/** Opening Beast swings; mirrored follow-ups are appended to this list. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo")
+	TArray<TObjectPtr<UAnimSequence>> BeastAttackSequences;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo")
+	TArray<TObjectPtr<UAnimSequence>> BeastMirroredAttackSequences;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo")
+	TArray<float> BeastHitFractions;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo", meta = (ClampMin = 0.15, ClampMax = 1, Units = "s"))
+	float BeastAttackInterval = 0.30f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
+	float BeastBlendTime = 0.06f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Mauler Combo")
+	TArray<TObjectPtr<UAnimSequence>> MaulerAttackSequences;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Mauler Combo")
+	TArray<float> MaulerHitFractions;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Mauler Combo", meta = (ClampMin = 0.15, ClampMax = 2, Units = "s"))
+	float MaulerAttackInterval = 0.85f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Mauler Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
+	float MaulerBlendTime = 0.12f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Bulwark Combo")
+	TArray<TObjectPtr<UAnimSequence>> BulwarkAttackSequences;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Bulwark Combo")
+	TArray<float> BulwarkHitFractions;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Bulwark Combo", meta = (ClampMin = 0.15, ClampMax = 2, Units = "s"))
+	float BulwarkAttackInterval = 0.50f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Bulwark Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
+	float BulwarkBlendTime = 0.08f;
 
 	UPROPERTY(BlueprintAssignable, Category = "Forms")
 	FDevourFormChanged OnFormChanged;

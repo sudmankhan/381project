@@ -1,5 +1,7 @@
 #include "DevourFormComponent.h"
+#include "DevourCharacter.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -41,11 +43,26 @@ namespace
 		ConstructorHelpers::FObjectFinder<UAnimMontage> Finder(Path);
 		return Finder.Succeeded() ? Finder.Object : nullptr;
 	}
+
+	FDevourFormTiming MakeTiming(float Transition, float Reset, float Recovery, TArray<float> Steps)
+	{
+		FDevourFormTiming Timing;
+		Timing.TransitionFraction = Transition;
+		Timing.ComboResetTime = Reset;
+		Timing.RecoveryTime = Recovery;
+		Timing.StepIntervalScales = MoveTemp(Steps);
+		return Timing;
+	}
 }
 
 UDevourFormComponent::UDevourFormComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
+	FormTimings.Add(EDevourForm::Base, MakeTiming(0.55f, 0.8f, 0.12f, {}));
+	FormTimings.Add(EDevourForm::Executioner, MakeTiming(0.52f, 0.95f, 0.12f, { 1.0f, 1.05f, 1.15f }));
+	FormTimings.Add(EDevourForm::Beast, MakeTiming(0.48f, 0.65f, 0.05f, { 1.0f, 0.95f, 1.0f, 0.95f }));
+	FormTimings.Add(EDevourForm::Mauler, MakeTiming(0.62f, 1.15f, 0.22f, { 1.0f, 1.08f, 1.20f }));
+	FormTimings.Add(EDevourForm::Bulwark, MakeTiming(0.56f, 1.0f, 0.14f, { 1.0f, 1.05f, 1.15f }));
 
 	// ctor-time lookups only work inside the constructor, so grab them all here
 	static UAnimMontage* Punch = FindMontage(TEXT("/Game/Devour/Animations/AM_Base_Punch"));
@@ -53,6 +70,28 @@ UDevourFormComponent::UDevourFormComponent()
 	static UAnimMontage* Claw = FindMontage(TEXT("/Game/Devour/Animations/AM_Beast_Claw"));
 	static UAnimMontage* Slam = FindMontage(TEXT("/Game/Devour/Animations/AM_Mauler_Slam"));
 	static UAnimMontage* Shove = FindMontage(TEXT("/Game/Devour/Animations/AM_Bulwark_Shove"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> AttackA(TEXT("/Game/Devour/Animations/Attack_A_Med"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> AttackB(TEXT("/Game/Devour/Animations/Attack_B_Med"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> AttackC(TEXT("/Game/Devour/Animations/Attack_C_Med"));
+	ExecutionerAttackSequences = { AttackA.Object, AttackB.Object, AttackC.Object };
+	ExecutionerHitFractions = { 0.31f, 0.20f, 0.16f };
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> MeleeA(TEXT("/Game/Devour/Animations/Melee_A"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> MeleeB(TEXT("/Game/Devour/Animations/Melee_B"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> MeleeAMirrored(TEXT("/Game/Devour/Animations/Beast_Mirrored/Melee_A_Mirrored"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> MeleeBMirrored(TEXT("/Game/Devour/Animations/Beast_Mirrored/Melee_B_Mirrored"));
+	BeastAttackSequences = { MeleeA.Object, MeleeB.Object };
+	BeastMirroredAttackSequences = { MeleeAMirrored.Object, MeleeBMirrored.Object };
+	BeastHitFractions = { 0.27f, 0.16f };
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Swing1(TEXT("/Game/Devour/Animations/Mauler_ExecutionerLegs/Swing1_Slow_120fps_ExecutionerLegs"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Swing2(TEXT("/Game/Devour/Animations/Mauler_ExecutionerLegs/Swing2_Slow_120fps_ExecutionerLegs"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Swing3(TEXT("/Game/Devour/Animations/Mauler_AbilityR/Swing3_Slow_120fps_AbilityRKneel"));
+	MaulerAttackSequences = { Swing1.Object, Swing2.Object, Swing3.Object };
+	MaulerHitFractions = { 0.30f, 0.28f, 0.35f };
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> SpearA(TEXT("/Game/Devour/Animations/Spear_A_Med"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> SpearB(TEXT("/Game/Devour/Animations/Spear_B_Med"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> SpearC(TEXT("/Game/Devour/Animations/Spear_C_Med"));
+	BulwarkAttackSequences = { SpearA.Object, SpearB.Object, SpearC.Object };
+	BulwarkHitFractions = { 0.21f, 0.15f, 0.27f };
 
 	// placeholder numbers, tune in bp. windup is only the fallback when a montage has no hit notify
 	//                                  name           dmg  range radius windup recov knock rate montage
@@ -134,6 +173,90 @@ void UDevourFormComponent::ApplyCurrentForm()
 	if (Melee)
 	{
 		Melee->Attack = Data->Attack;
+		const FDevourFormTiming* Timing = FormTimings.Find(CurrentForm);
+		if (Timing)
+		{
+			Melee->ComboTransitionFraction = FMath::Clamp(Timing->TransitionFraction, 0.1f, 0.95f);
+			Melee->ComboResetTime = FMath::Max(Timing->ComboResetTime, 0.0f);
+			Melee->Attack.RecoveryTime = FMath::Max(Timing->RecoveryTime, 0.0f);
+		}
+		if (CurrentForm == EDevourForm::Base)
+		{
+			const float ClipTime = FMath::Max(BaseAttackInterval - Melee->Attack.RecoveryTime, 0.15f);
+			Melee->Attack.PlayRate = Melee->Attack.Montage ? Melee->Attack.Montage->GetPlayLength() / ClipTime : 1.0f;
+			Melee->Attack.WindupTime = 0.16f;
+		}
+		TArray<FDevourMeleeAttack> Combo;
+		TArray<TObjectPtr<UAnimSequence>> BeastComboSequences;
+		TArray<float> BeastComboHitFractions;
+		const TArray<TObjectPtr<UAnimSequence>>* Sequences = nullptr;
+		const TArray<float>* HitFractions = nullptr;
+		float AttackInterval = ExecutionerAttackInterval;
+		float ComboBlendTime = ExecutionerBlendTime;
+		switch (CurrentForm)
+		{
+		case EDevourForm::Executioner:
+			Sequences = &ExecutionerAttackSequences;
+			HitFractions = &ExecutionerHitFractions;
+			break;
+		case EDevourForm::Beast:
+			BeastComboSequences = BeastAttackSequences;
+			BeastComboSequences.Append(BeastMirroredAttackSequences);
+			for (int32 Index = 0; Index < BeastComboSequences.Num(); ++Index)
+			{
+				const int32 SourceIndex = Index < BeastAttackSequences.Num() ? Index : Index - BeastAttackSequences.Num();
+				BeastComboHitFractions.Add(BeastHitFractions.IsValidIndex(SourceIndex) ? BeastHitFractions[SourceIndex] : 0.45f);
+			}
+			Sequences = &BeastComboSequences;
+			HitFractions = &BeastComboHitFractions;
+			AttackInterval = BeastAttackInterval;
+			ComboBlendTime = BeastBlendTime;
+			break;
+		case EDevourForm::Mauler:
+			Sequences = &MaulerAttackSequences;
+			HitFractions = &MaulerHitFractions;
+			AttackInterval = MaulerAttackInterval;
+			ComboBlendTime = MaulerBlendTime;
+			break;
+		case EDevourForm::Bulwark:
+			Sequences = &BulwarkAttackSequences;
+			HitFractions = &BulwarkHitFractions;
+			AttackInterval = BulwarkAttackInterval;
+			ComboBlendTime = BulwarkBlendTime;
+			break;
+		default:
+			break;
+		}
+		if (Sequences)
+		{
+			// Reuse the slot of the form's existing attack.
+			const FName Slot = Data->Attack.Montage && !Data->Attack.Montage->SlotAnimTracks.IsEmpty()
+				? Data->Attack.Montage->SlotAnimTracks[0].SlotName : FName(TEXT("DefaultSlot"));
+			for (int32 Index = 0; Index < Sequences->Num(); ++Index)
+			{
+				UAnimSequence* Sequence = (*Sequences)[Index];
+				if (!Sequence)
+				{
+					continue;
+				}
+				FDevourMeleeAttack Step = Melee->Attack;
+				// Match each step's real queued-attack spacing, including finisher weight.
+				const float LinkFraction = FMath::Clamp(Melee->ComboTransitionFraction, 0.1f, 1.0f);
+				const float StepScale = Timing && Timing->StepIntervalScales.IsValidIndex(Index)
+					? FMath::Max(Timing->StepIntervalScales[Index], 0.1f) : 1.0f;
+				Step.PlayRate = FMath::Max(Sequence->GetPlayLength() * LinkFraction / FMath::Max(AttackInterval * StepScale, 0.15f), 0.1f);
+				const float BlendTime = FMath::Clamp(ComboBlendTime, 0.02f, 0.25f);
+				Step.Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, Slot, BlendTime, BlendTime);
+				if (!Step.Montage)
+				{
+					continue;
+				}
+				const float Fraction = HitFractions->IsValidIndex(Index) ? (*HitFractions)[Index] : 0.45f;
+				Step.WindupTime = Sequence->GetPlayLength() * FMath::Clamp(Fraction, 0.0f, 1.0f) / FMath::Max(Step.PlayRate, 0.1f);
+				Combo.Add(Step);
+			}
+		}
+		Melee->ConfigureCombo(Combo);
 	}
 
 	ClearWeapon();
@@ -157,6 +280,10 @@ void UDevourFormComponent::SpawnWeapon(const TArray<FDevourWeaponPart>& Parts)
 	AActor* Owner = GetOwner();
 	const ACharacter* Character = Cast<ACharacter>(Owner);
 	USkeletalMeshComponent* Body = Character ? Character->GetMesh() : nullptr;
+	if (const ADevourCharacter* Player = Cast<ADevourCharacter>(Owner))
+	{
+		Body = Player->GetVisualMesh();
+	}
 	if (!Body)
 	{
 		return;
@@ -178,7 +305,13 @@ void UDevourFormComponent::SpawnWeapon(const TArray<FDevourWeaponPart>& Parts)
 		Comp->SetGenerateOverlapEvents(false);
 		Comp->SetCastShadow(false);
 		Comp->RegisterComponent();
-		Comp->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform, Part.Bone);
+		FName Bone = Part.Bone;
+		if (Body->GetBoneIndex(Bone) == INDEX_NONE)
+		{
+			if (Bone == TEXT("hand_r")) Bone = TEXT("RightHand");
+			else if (Bone == TEXT("hand_l")) Bone = TEXT("LeftHand");
+		}
+		Comp->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform, Bone);
 		Comp->SetRelativeTransform(Part.Offset);
 
 		// no-op if the material has no Color param

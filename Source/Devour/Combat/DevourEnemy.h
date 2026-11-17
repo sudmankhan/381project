@@ -37,6 +37,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Enemy")
 	EDevourEnemyTier GetTier() const { return Tier; }
 
+	// Preserve authored elite rewards when respawning enemies in later waves.
+	void ConfigureWaveEnemy(EDevourEnemyTier InTier, EDevourForm InForm, EDevourAberration InAberration);
+	EDevourForm GetGrantedForm() const { return GrantedForm; }
+	EDevourAberration GetGrantedAberration() const { return GrantedAberration; }
+
 	/** dead elite whose corpse is still around. only these can be devoured */
 	UFUNCTION(BlueprintPure, Category = "Enemy")
 	bool IsDevourable() const { return bDevourable; }

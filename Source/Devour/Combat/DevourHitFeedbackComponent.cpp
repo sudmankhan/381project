@@ -1,4 +1,5 @@
 #include "DevourHitFeedbackComponent.h"
+#include "DevourCharacter.h"
 #include "DevourHealthComponent.h"
 #include "DevourDamageNumber.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -46,7 +47,8 @@ void UDevourHitFeedbackComponent::HandleHealthChanged(UDevourHealthComponent* He
 
 	if (const ACharacter* Character = Cast<ACharacter>(Owner); Character && FlashMaterial && FlashTime > 0.0f)
 	{
-		if (USkeletalMeshComponent* Body = Character->GetMesh())
+		const ADevourCharacter* Player = Cast<ADevourCharacter>(Character);
+		if (USkeletalMeshComponent* Body = Player ? Player->GetVisualMesh() : Character->GetMesh())
 		{
 			Body->SetOverlayMaterial(FlashMaterial);
 			// restarts if hit again mid flash
@@ -72,7 +74,8 @@ void UDevourHitFeedbackComponent::ClearFlash()
 {
 	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
 	{
-		if (USkeletalMeshComponent* Body = Character->GetMesh())
+		const ADevourCharacter* Player = Cast<ADevourCharacter>(Character);
+		if (USkeletalMeshComponent* Body = Player ? Player->GetVisualMesh() : Character->GetMesh())
 		{
 			Body->SetOverlayMaterial(nullptr);
 		}

@@ -55,6 +55,13 @@ ADevourEnemy::ADevourEnemy()
 	}
 }
 
+void ADevourEnemy::ConfigureWaveEnemy(EDevourEnemyTier InTier, EDevourForm InForm, EDevourAberration InAberration)
+{
+	Tier = InTier;
+	GrantedForm = InForm;
+	GrantedAberration = InAberration;
+}
+
 void ADevourEnemy::BeginPlay()
 {
 	Super::BeginPlay();

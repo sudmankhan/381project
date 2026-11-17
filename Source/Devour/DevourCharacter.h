@@ -19,6 +19,8 @@ class UDevourFormComponent;
 class UDevourAberrationComponent;
 class UDevourHitFeedbackComponent;
 class UDevourFormHUD;
+class URetargetComponent;
+class UIKRetargeter;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -55,7 +57,22 @@ class ADevourCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UDevourHitFeedbackComponent* HitFeedback;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<USkeletalMeshComponent> KnightVisual;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<URetargetComponent> KnightRetarget;
+
+	UPROPERTY()
+	TObjectPtr<UIKRetargeter> KnightRetargetAsset;
+
+	void ConfigureKnightVisual();
+
 protected:
+
+	/** The mannequin remains the animation driver; the knight displays the retargeted pose. */
+	UPROPERTY(EditAnywhere, Category="Appearance")
+	bool bUseMedievalKnight = true;
 
 	/** Jump Input Action */
 	UPROPERTY(EditAnywhere, Category="Input")
@@ -76,6 +93,13 @@ protected:
 	/** swing where the camera points, not where we're walking */
 	UPROPERTY(EditAnywhere, Category="Melee")
 	bool bFaceCameraOnAttack = true;
+
+	/** Hold position during melee swings so full-body attacks do not slide over locomotion. */
+	UPROPERTY(EditAnywhere, Category="Melee")
+	bool bLockMovementWhileAttacking = true;
+
+	UFUNCTION()
+	void HandleAttackStarted();
 
 	// input below is built in code so we don't need extra input assets
 	UPROPERTY(Transient)
@@ -147,8 +171,12 @@ protected:
 
 public:
 
+	UFUNCTION(BlueprintPure, Category="Appearance")
+	USkeletalMeshComponent* GetVisualMesh() const;
+
 	/** Constructor */
 	ADevourCharacter();
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 protected:
 

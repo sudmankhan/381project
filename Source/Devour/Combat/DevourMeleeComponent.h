@@ -6,6 +6,8 @@
 #include "DevourMeleeComponent.generated.h"
 
 class UAnimMontage;
+class UDevourHealthComponent;
+class UAnimSequenceBase;
 
 // all tuning for one attack lives here so forms can swap it wholesale
 USTRUCT(BlueprintType)
@@ -61,6 +63,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee")
 	FDevourMeleeAttack Attack;
 
+	/** Idle time after recovery before the next click starts the combo over. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee|Combo", meta = (ClampMin = 0, Units = "s"))
+	float ComboResetTime = 0.8f;
+
+	/** Queued attacks blend into the next swing at this fraction of the clip, after its hit. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee|Combo", meta = (ClampMin = 0.1, ClampMax = 1))
+	float ComboTransitionFraction = 0.55f;
+
+	void ConfigureCombo(const TArray<FDevourMeleeAttack>& Attacks);
+	void ResetCombo();
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee|Debug")
 	bool bDebugDraw = false;
 
@@ -75,7 +88,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
 	FDevourSwingResolved OnSwingResolved;
 
-	/** false if already swinging or dead */
+	/** Starts a swing or queues one next attack at any point during a combo swing. */
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	bool TryAttack();
 
@@ -86,12 +99,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bIsAttacking; }
 
-	/** seconds from press to ready again. debug stats use this */
+	/** Queued combo spacing, or full swing and recovery for a standalone attack. */
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	float GetSwingTime() const;
 
 	/** called by the hit notify. ignored if not mid swing or already hit */
 	void ResolveHit();
+	void ResolveAnimationHit(const UAnimSequenceBase* Animation);
 
 	/** stacks on the form's play rate, so buffs don't fight form swaps. 1 = normal */
 	UFUNCTION(BlueprintCallable, Category = "Melee")
@@ -109,16 +123,31 @@ public:
 
 protected:
 
+	virtual void BeginPlay() override;
+
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 
 	void EndAttack();
+	void OpenComboTransition();
+	void TryAdvanceCombo();
+
+	UFUNCTION()
+	void HandleOwnerDeath(UDevourHealthComponent* HealthComp, AActor* Killer);
 
 	static bool HasHitNotify(const UAnimMontage* Montage);
 
 	// what the current swing actually uses
 	FDevourMeleeAttack ActiveAttack;
+
+	UPROPERTY(Transient)
+	TArray<FDevourMeleeAttack> ComboAttacks;
+
+	int32 NextComboAttack = 0;
+	double ComboExpiresAt = 0.0;
+	bool bComboInputQueued = false;
+	bool bComboTransitionOpen = false;
 
 	bool bActiveAberration = false;
 	bool bIsAttacking = false;
@@ -130,4 +159,5 @@ private:
 	float RangeMultiplier = 1.0f;
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
+	FTimerHandle ComboTransitionTimer;
 };

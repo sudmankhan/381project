@@ -48,4 +48,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> AberrationLabel;
+
+	void RefreshWave();
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> WaveLabel;
 };

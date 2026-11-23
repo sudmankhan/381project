@@ -96,6 +96,21 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React", meta = (ClampMin = 0, ClampMax = 1))
 	float HeavyHitFraction = 0.3f;
 
+	/** floor marker over the hit area while the swing winds up */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Telegraph")
+	bool bShowTelegraph = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Telegraph")
+	FLinearColor TelegraphStartColor = FLinearColor(1.0f, 0.8f, 0.1f, 0.15f);
+
+	/** where the marker ends up as the hit lands */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Telegraph")
+	FLinearColor TelegraphEndColor = FLinearColor(1.0f, 0.1f, 0.05f, 0.6f);
+
+	/** bp hook for windup sfx / anim pose. duration is the time until the hit */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")
+	void OnTelegraphStarted(float Duration);
+
 	/** bp hook for hit flash / sfx */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")
 	void OnDamaged(float NewHealth, float Delta);
@@ -113,6 +128,19 @@ private:
 
 	UFUNCTION()
 	void HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer);
+
+	UFUNCTION()
+	void HandleAttackStarted();
+
+	UFUNCTION()
+	void HandleSwingEnded(int32 HitCount, bool bAberration);
+
+	UFUNCTION()
+	void HandleAttackCancelled();
+
+	void ClearTelegraph();
+
+	TWeakObjectPtr<class ADevourGroundMarker> Telegraph;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDevourHealthComponent> Health;

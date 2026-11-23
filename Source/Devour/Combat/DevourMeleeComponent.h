@@ -46,6 +46,7 @@ struct FDevourMeleeAttack
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDevourAttackStarted);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FDevourAttackCancelled);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourAttackHit, AActor*, Target, FVector, ImpactPoint);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourSwingResolved, int32, HitCount, bool, bAberration);
 
@@ -80,6 +81,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
 	FDevourAttackStarted OnAttackStarted;
 
+	/** swing dropped before it landed or mid recovery, telegraphs clean up here */
+	UPROPERTY(BlueprintAssignable, Category = "Melee")
+	FDevourAttackCancelled OnAttackCancelled;
+
+	/** upward part of a hit's launch, as a fraction of the knockback impulse */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Melee", meta = (ClampMin = 0, ClampMax = 2))
+	float KnockbackLift = 0.25f;
+
 	/** per target, hook vfx/sfx here */
 	UPROPERTY(BlueprintAssignable, Category = "Melee")
 	FDevourAttackHit OnAttackHit;
@@ -102,6 +111,10 @@ public:
 	/** Queued combo spacing, or full swing and recovery for a standalone attack. */
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	float GetSwingTime() const;
+
+	/** drops the current swing (montage, timers, queued combo). false if nothing was swinging */
+	UFUNCTION(BlueprintCallable, Category = "Melee")
+	bool CancelAttack();
 
 	/** called by the hit notify. ignored if not mid swing or already hit */
 	void ResolveHit();

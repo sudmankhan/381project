@@ -5,6 +5,8 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
+#include "Components/ProgressBar.h"
+#include "DevourCharacter.h"
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourWaveComponent.h"
 #include "Combat/DevourProgressionComponent.h"
@@ -48,6 +50,44 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			ProgressionSlot->SetAlignment(FVector2D(0.0f, 0.0f));
 			ProgressionSlot->SetPosition(FVector2D(30.0f, 30.0f));
 			ProgressionSlot->SetAutoSize(true);
+		}
+
+		DevourPrompt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("DevourPrompt"));
+		FSlateFontInfo PromptFont = DevourPrompt->GetFont();
+		PromptFont.Size = 22;
+		DevourPrompt->SetFont(PromptFont);
+		DevourPrompt->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.35f, 0.3f)));
+		DevourPrompt->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* PromptSlot = Root->AddChildToCanvas(DevourPrompt))
+		{
+			PromptSlot->SetAnchors(FAnchors(0.5f, 0.62f));
+			PromptSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+			PromptSlot->SetAutoSize(true);
+		}
+
+		DevourBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("DevourBar"));
+		DevourBar->SetFillColorAndOpacity(FLinearColor(0.9f, 0.1f, 0.1f));
+		DevourBar->SetPercent(0.0f);
+		DevourBar->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* BarSlot = Root->AddChildToCanvas(DevourBar))
+		{
+			BarSlot->SetAnchors(FAnchors(0.5f, 0.62f));
+			BarSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+			BarSlot->SetPosition(FVector2D(0.0f, 36.0f));
+			BarSlot->SetSize(FVector2D(280.0f, 14.0f));
+		}
+
+		RankBanner = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("RankBanner"));
+		FSlateFontInfo BannerFont = RankBanner->GetFont();
+		BannerFont.Size = 40;
+		RankBanner->SetFont(BannerFont);
+		RankBanner->SetColorAndOpacity(FSlateColor(FLinearColor(0.5f, 1.0f, 0.55f)));
+		RankBanner->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* BannerSlot = Root->AddChildToCanvas(RankBanner))
+		{
+			BannerSlot->SetAnchors(FAnchors(0.5f, 0.25f));
+			BannerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+			BannerSlot->SetAutoSize(true);
 		}
 
 		UHorizontalBox* Row =WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("FormRow"));
@@ -108,7 +148,16 @@ void UDevourFormHUD::InitForAberrations(UDevourAberrationComponent* InAberration
 void UDevourFormHUD::InitForProgression(UDevourProgressionComponent* InProgression)
 {
 	Progression = InProgression;
+	if (Progression)
+	{
+		Progression->OnRankUp.AddUniqueDynamic(this, &UDevourFormHUD::HandleRankUp);
+	}
 	RefreshProgression();
+}
+
+void UDevourFormHUD::InitForDevour(ADevourCharacter* InCharacter)
+{
+	Devourer = InCharacter;
 }
 
 void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -117,6 +166,97 @@ void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	RefreshAberration();
 	RefreshWave();
 	RefreshProgression();
+	RefreshDevour(InDeltaTime);
+	RefreshRankBanner(InDeltaTime);
+}
+
+void UDevourFormHUD::RefreshDevour(float DeltaTime)
+{
+	if (!Devourer || !DevourPrompt || !DevourBar)
+	{
+		return;
+	}
+
+	if (Devourer->IsDevouring())
+	{
+		DevourPrompt->SetText(NSLOCTEXT("DevourHUD", "Devouring", "Devouring..."));
+		DevourPrompt->SetVisibility(ESlateVisibility::HitTestInvisible);
+		DevourBar->SetVisibility(ESlateVisibility::HitTestInvisible);
+		DevourBar->SetPercent(Devourer->GetDevourProgress());
+		// rescan right away if the hold ends
+		PromptScanTimer = 0.0f;
+		return;
+	}
+
+	PromptScanTimer -= DeltaTime;
+	if (PromptScanTimer <= 0.0f)
+	{
+		PromptScanTimer = 0.15f;
+		bCorpseNearby = Devourer->HasDevourTarget();
+	}
+
+	DevourBar->SetVisibility(ESlateVisibility::Collapsed);
+	if (bCorpseNearby)
+	{
+		DevourPrompt->SetText(NSLOCTEXT("DevourHUD", "DevourPrompt", "Hold [E] to devour"));
+		DevourPrompt->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+	else
+	{
+		DevourPrompt->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void UDevourFormHUD::HandleRankUp(EDevourForm EnemyClass, int32 NewRank)
+{
+	if (!RankBanner)
+	{
+		return;
+	}
+
+	// named after the aberration it grows, same as the progression readout
+	const EDevourAberration Aberration = UDevourProgressionComponent::AberrationForClass(EnemyClass);
+	FText Name = FText::GetEmpty();
+	if (Aberrations)
+	{
+		if (const FDevourAberrationData* Data = Aberrations->Aberrations.Find(Aberration))
+		{
+			Name = Data->DisplayName;
+		}
+	}
+	if (Name.IsEmpty())
+	{
+		const UEnum* Enum = StaticEnum<EDevourAberration>();
+		Name = FText::FromString(Enum ? Enum->GetNameStringByValue(static_cast<int64>(Aberration)) : TEXT("?"));
+	}
+
+	RankBanner->SetText(FText::Format(NSLOCTEXT("DevourHUD", "RankUp", "{0} RANK {1}"), Name.ToUpper(), FText::AsNumber(NewRank)));
+	RankBanner->SetVisibility(ESlateVisibility::HitTestInvisible);
+	RankBannerAge = 0.0f;
+	bRankBannerActive = true;
+}
+
+void UDevourFormHUD::RefreshRankBanner(float DeltaTime)
+{
+	if (!bRankBannerActive || !RankBanner)
+	{
+		return;
+	}
+
+	RankBannerAge += DeltaTime;
+	if (RankBannerAge >= RankBannerDuration)
+	{
+		bRankBannerActive = false;
+		RankBanner->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	// pops in big and settles, then fades over the last second
+	constexpr float PopTime = 0.25f;
+	constexpr float FadeTime = 1.0f;
+	const float Pop = RankBannerAge < PopTime ? 1.0f - RankBannerAge / PopTime : 0.0f;
+	RankBanner->SetRenderScale(FVector2D(1.0f + 0.5f * Pop));
+	RankBanner->SetRenderOpacity(FMath::Clamp((RankBannerDuration - RankBannerAge) / FadeTime, 0.0f, 1.0f));
 }
 
 void UDevourFormHUD::RefreshProgression()

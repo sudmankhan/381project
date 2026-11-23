@@ -3,6 +3,7 @@
 #include "DevourMeleeComponent.h"
 #include "DevourHitFeedbackComponent.h"
 #include "DevourEnemyAIController.h"
+#include "DevourGroundMarker.h"
 #include "DevourProgressionComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -69,6 +70,54 @@ void ADevourEnemy::BeginPlay()
 
 	Health->OnHealthChanged.AddDynamic(this, &ADevourEnemy::HandleHealthChanged);
 	Health->OnDeath.AddDynamic(this, &ADevourEnemy::HandleDeath);
+	Melee->OnAttackStarted.AddDynamic(this, &ADevourEnemy::HandleAttackStarted);
+	Melee->OnSwingResolved.AddDynamic(this, &ADevourEnemy::HandleSwingEnded);
+	Melee->OnAttackCancelled.AddDynamic(this, &ADevourEnemy::HandleAttackCancelled);
+}
+
+void ADevourEnemy::HandleAttackStarted()
+{
+	UWorld* World = GetWorld();
+	if (bPassive || !World)
+	{
+		return;
+	}
+
+	const float Windup = Melee->Attack.WindupTime;
+	if (bShowTelegraph && Windup > 0.0f)
+	{
+		ClearTelegraph();
+		// marker sits where the hit sphere will, flat on the floor. ai already turned us toward the target
+		const FVector Center = GetActorLocation() + GetActorForwardVector() * Melee->Attack.Range;
+		const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ADevourGroundMarker* Marker = World->SpawnActor<ADevourGroundMarker>(FVector(Center.X, Center.Y, GroundZ), FRotator::ZeroRotator, Params))
+		{
+			Marker->Setup(EDevourMarkerShape::Disc, FVector2D(Melee->Attack.Radius * 2.0f, 0.0f), TelegraphStartColor, TelegraphEndColor, Windup);
+			Telegraph = Marker;
+		}
+	}
+	OnTelegraphStarted(Windup);
+}
+
+void ADevourEnemy::HandleSwingEnded(int32 HitCount, bool bAberration)
+{
+	ClearTelegraph();
+}
+
+void ADevourEnemy::HandleAttackCancelled()
+{
+	ClearTelegraph();
+}
+
+void ADevourEnemy::ClearTelegraph()
+{
+	if (Telegraph.IsValid())
+	{
+		Telegraph->Destroy();
+	}
+	Telegraph.Reset();
 }
 
 void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float NewHealth, float Delta)
@@ -81,10 +130,12 @@ void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float
 			const bool bHeavy = -Delta >= HealthComp->MaxHealth * HeavyHitFraction;
 			if (UAnimMontage* Reaction = bHeavy ? HitReactHeavy : HitReactLight)
 			{
-				const float ReactTime = PlayAnimMontage(Reaction);
-				if (ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController()))
+				// ask first, the ai cancels a swing before the react anim takes over
+				const float ReactTime = Reaction->GetPlayLength() > 0.0f ? Reaction->GetPlayLength() : 0.3f;
+				ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController());
+				if (!AI || AI->NotifyStaggered(ReactTime, bHeavy))
 				{
-					AI->NotifyStaggered(ReactTime > 0.0f ? ReactTime : 0.3f);
+					PlayAnimMontage(Reaction);
 				}
 			}
 		}
@@ -123,6 +174,7 @@ bool ADevourEnemy::Devour(AActor* Eater)
 void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
 	OnKilled(Killer);
+	ClearTelegraph();
 
 	// class kills grow the killer's matching aberration
 	if (Killer)

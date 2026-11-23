@@ -122,6 +122,10 @@ struct FDevourQuakeSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, Units = "cm/s"))
 	float Knockback = 900.0f;
 
+	/** upward part of the launch, as a fraction of the knockback */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, ClampMax = 2))
+	float KnockbackLift = 0.3f;
+
 	/** walk speed while channeling, 0.5 = 50% slower */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, ClampMax = 1))
 	float ChannelMoveSpeedMultiplier = 0.25f;
@@ -166,6 +170,9 @@ struct FDevourCarapaceSettings
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourAberrationEvent, EDevourAberration, Aberration);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourQuakeResolved, int32, HitCount);
+
+class ADevourGroundMarker;
 
 // holds the one equipped aberration (set by devouring an elite, debug keys for now) and the RMB activation.
 // cooldowns are tracked per aberration
@@ -202,6 +209,10 @@ public:
 	/** fires when the duration runs out, not for instant ones */
 	UPROPERTY(BlueprintAssignable, Category = "Aberrations")
 	FDevourAberrationEvent OnEnded;
+
+	/** the slam landed, hit or not. camera shake hooks here */
+	UPROPERTY(BlueprintAssignable, Category = "Aberrations")
+	FDevourQuakeResolved OnQuakeResolved;
 
 	/** uses the equipped aberration. false if none, cooling down, mid swing or dead */
 	UFUNCTION(BlueprintCallable, Category = "Aberrations")
@@ -247,6 +258,7 @@ private:
 	void DoQuake();
 	void ResolveQuake();
 	void UpdateQuakeBox();
+	void PlaceQuakeMarker(ADevourGroundMarker* Marker) const;
 	void DoCarapace();
 
 	UFUNCTION()
@@ -264,6 +276,7 @@ private:
 	float ReflectMult = 0.0f;
 
 	FTimerHandle QuakeTimer;
+	TWeakObjectPtr<ADevourGroundMarker> QuakeMarker;
 	FVector QuakeOrigin = FVector::ZeroVector;
 	FQuat QuakeRotation = FQuat::Identity;
 	bool bChanneling = false;

@@ -127,12 +127,7 @@ void UDevourProgressionComponent::RegisterKill(EDevourForm EnemyClass, bool bEli
 	const int32 NewRank = GetRank(EnemyClass);
 	if (NewRank > OldRank)
 	{
+		// hud banner listens to this
 		OnRankUp.Broadcast(EnemyClass, NewRank);
-		if (GEngine)
-		{
-			const UEnum* Enum = StaticEnum<EDevourAberration>();
-			const FString Name = Enum ? Enum->GetNameStringByValue(static_cast<int64>(AberrationForClass(EnemyClass))) : TEXT("?");
-			GEngine->AddOnScreenDebugMessage(-1, 4.0f, FColor::Green, FString::Printf(TEXT("%s rank %d"), *Name, NewRank));
-		}
 	}
 }

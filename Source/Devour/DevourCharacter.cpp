@@ -24,6 +24,7 @@
 #include "Blueprint/UserWidget.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
+#include "Kismet/GameplayStatics.h"
 #include "Devour.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -148,6 +149,12 @@ void ADevourCharacter::BeginPlay()
 	if (Health)
 	{
 		Health->OnDeath.AddDynamic(this, &ADevourCharacter::HandleDeath);
+		Health->OnHealthChanged.AddDynamic(this, &ADevourCharacter::HandleHealthChanged);
+	}
+
+	if (Aberrations)
+	{
+		Aberrations->OnQuakeResolved.AddDynamic(this, &ADevourCharacter::HandleQuakeResolved);
 	}
 
 	if (Melee)
@@ -161,11 +168,63 @@ void ADevourCharacter::BeginPlay()
 
 void ADevourCharacter::HandleSwingResolved(int32 HitCount, bool bAberration)
 {
-	// normal swings stay calm, shake is the aberration's payoff
-	if (bAberration && HitCount > 0)
+	if (HitCount <= 0)
 	{
-		ShakeTimeLeft = AberrationShakeDuration;
-		SetActorTickEnabled(true);
+		return;
+	}
+	// normal swings stay calm, shake is the aberration's payoff. both get a freeze frame
+	if (bAberration)
+	{
+		StartShake(AberrationShakeStrength, AberrationShakeDuration);
+	}
+	StartHitStop(bAberration ? AberrationHitStopDuration : HitStopDuration);
+}
+
+void ADevourCharacter::HandleQuakeResolved(int32 HitCount)
+{
+	StartShake(QuakeShakeStrength, QuakeShakeDuration);
+	if (HitCount > 0)
+	{
+		StartHitStop(AberrationHitStopDuration);
+	}
+}
+
+void ADevourCharacter::StartShake(float Strength, float Duration)
+{
+	ShakeStrength = Strength;
+	ShakeDuration = Duration;
+	ShakeTimeLeft = Duration;
+	SetActorTickEnabled(true);
+}
+
+void ADevourCharacter::HandleHealthChanged(UDevourHealthComponent* HealthComp, float NewHealth, float Delta)
+{
+	// death has its own moment, no freeze on the killing blow
+	if (Delta < 0.0f && NewHealth > 0.0f)
+	{
+		StartHitStop(HurtHitStopDuration);
+	}
+}
+
+void ADevourCharacter::StartHitStop(float RealSeconds)
+{
+	if (RealSeconds <= 0.0f || !GetWorld())
+	{
+		return;
+	}
+	bHitStopActive = true;
+	UGameplayStatics::SetGlobalTimeDilation(this, HitStopTimeDilation);
+	// timers run on dilated time, so scale to get real seconds
+	GetWorldTimerManager().SetTimer(HitStopTimer, this, &ADevourCharacter::EndHitStop, RealSeconds * HitStopTimeDilation, false);
+}
+
+void ADevourCharacter::EndHitStop()
+{
+	GetWorldTimerManager().ClearTimer(HitStopTimer);
+	if (bHitStopActive)
+	{
+		bHitStopActive = false;
+		UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
 	}
 }
 
@@ -243,6 +302,7 @@ void ADevourCharacter::NotifyControllerChanged()
 			FormHUD->InitForForms(Forms);
 			FormHUD->InitForAberrations(Aberrations);
 			FormHUD->InitForProgression(Progression);
+			FormHUD->InitForDevour(this);
 		}
 	}
 }
@@ -276,9 +336,9 @@ void ADevourCharacter::Tick(float DeltaSeconds)
 	{
 		ShakeTimeLeft = FMath::Max(0.0f, ShakeTimeLeft - DeltaSeconds);
 		// fades out linearly. offset on the boom socket so it doesn't fight mouse look
-		const float Falloff = AberrationShakeDuration > 0.0f ? ShakeTimeLeft / AberrationShakeDuration : 0.0f;
+		const float Falloff = ShakeDuration > 0.0f ? ShakeTimeLeft / ShakeDuration : 0.0f;
 		const FVector Jolt(0.0f, FMath::FRandRange(-1.0f, 1.0f), FMath::FRandRange(-1.0f, 1.0f));
-		CameraBoom->SocketOffset = BaseCameraOffset + Jolt * AberrationShakeStrength * Falloff;
+		CameraBoom->SocketOffset = BaseCameraOffset + Jolt * ShakeStrength * Falloff;
 		if (ShakeTimeLeft <= 0.0f)
 		{
 			CameraBoom->SocketOffset = BaseCameraOffset;
@@ -325,6 +385,9 @@ void ADevourCharacter::Tick(float DeltaSeconds)
 
 void ADevourCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// level reload mid freeze would leave the world slowed
+	EndHitStop();
+
 	if (GEngine)
 	{
 		GEngine->RemoveOnScreenDebugMessage(DebugStatsMessageKey);
@@ -534,11 +597,20 @@ void ADevourCharacter::DoDevourStart()
 	// rooted while eating so you can't drag the hold across the map
 	GetCharacterMovement()->DisableMovement();
 	GetWorldTimerManager().SetTimer(DevourTimer, this, &ADevourCharacter::FinishDevour, DevourHoldTime, false);
+}
 
-	if (GEngine)
+bool ADevourCharacter::IsDevouring() const
+{
+	return GetWorldTimerManager().IsTimerActive(DevourTimer);
+}
+
+float ADevourCharacter::GetDevourProgress() const
+{
+	if (!IsDevouring() || DevourHoldTime <= 0.0f)
 	{
-		GEngine->AddOnScreenDebugMessage(DebugStatsMessageKey + 1, DevourHoldTime, FColor::Red, TEXT("devouring..."));
+		return 0.0f;
 	}
+	return FMath::Clamp(GetWorldTimerManager().GetTimerElapsed(DevourTimer) / DevourHoldTime, 0.0f, 1.0f);
 }
 
 void ADevourCharacter::DoDevourStop()
@@ -550,10 +622,6 @@ void ADevourCharacter::DoDevourStop()
 	GetWorldTimerManager().ClearTimer(DevourTimer);
 	DevourTarget.Reset();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-	if (GEngine)
-	{
-		GEngine->RemoveOnScreenDebugMessage(DebugStatsMessageKey + 1);
-	}
 }
 
 void ADevourCharacter::FinishDevour()
@@ -566,10 +634,6 @@ void ADevourCharacter::FinishDevour()
 	}
 	DevourTarget.Reset();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-	if (GEngine)
-	{
-		GEngine->RemoveOnScreenDebugMessage(DebugStatsMessageKey + 1);
-	}
 }
 
 void ADevourCharacter::DoEquipAberration(EDevourAberration Aberration)

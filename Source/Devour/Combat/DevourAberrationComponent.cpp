@@ -2,6 +2,7 @@
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
 #include "DevourProgressionComponent.h"
+#include "DevourGroundMarker.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
@@ -236,6 +237,19 @@ void UDevourAberrationComponent::DoQuake()
 	UpdateQuakeBox();
 	SetComponentTickEnabled(true);
 
+	if (QuakeMarker.IsValid())
+	{
+		QuakeMarker->Destroy();
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ADevourGroundMarker* Marker = GetWorld()->SpawnActor<ADevourGroundMarker>(QuakeOrigin, FRotator::ZeroRotator, Params))
+	{
+		Marker->Setup(EDevourMarkerShape::Box, FVector2D(QuakeLength, QuakeWidth), FLinearColor(1.0f, 0.55f, 0.1f, 0.2f), FLinearColor(1.0f, 0.1f, 0.05f, 0.6f), QuakeChannelTime);
+		PlaceQuakeMarker(Marker);
+		QuakeMarker = Marker;
+	}
+
 	// can still walk while channeling, just slower
 	bChanneling = true;
 	if (const ACharacter* Character = Cast<ACharacter>(Owner))
@@ -265,6 +279,24 @@ void UDevourAberrationComponent::UpdateQuakeBox()
 	QuakeRotation = FRotator(0.0f, Yaw, 0.0f).Quaternion();
 }
 
+void UDevourAberrationComponent::PlaceQuakeMarker(ADevourGroundMarker* Marker) const
+{
+	const AActor* Owner = GetOwner();
+	if (!Marker || !Owner)
+	{
+		return;
+	}
+	// a few cm up so it doesn't z fight the floor
+	float HalfHeight = 90.0f;
+	if (const ACharacter* Character = Cast<ACharacter>(Owner))
+	{
+		HalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	}
+	FVector Center = QuakeOrigin + QuakeRotation.GetForwardVector() * QuakeLength * 0.5f;
+	Center.Z = QuakeOrigin.Z - HalfHeight + 3.0f;
+	Marker->SetPlacement(Center, QuakeRotation.Rotator().Yaw);
+}
+
 void UDevourAberrationComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -275,12 +307,10 @@ void UDevourAberrationComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		return;
 	}
 	UpdateQuakeBox();
-
-#if ENABLE_DRAW_DEBUG
-	// placeholder telegraph until there's a decal
-	const FVector Forward = QuakeRotation.GetForwardVector();
-	DrawDebugBox(GetWorld(), QuakeOrigin + Forward * QuakeLength * 0.5f, FVector(QuakeLength * 0.5f, QuakeWidth * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Orange, false, 0.0f, 0, 6.0f);
-#endif
+	if (QuakeMarker.IsValid())
+	{
+		PlaceQuakeMarker(QuakeMarker.Get());
+	}
 }
 
 void UDevourAberrationComponent::ResolveQuake()
@@ -289,6 +319,11 @@ void UDevourAberrationComponent::ResolveQuake()
 	UpdateQuakeBox();
 	bChanneling = false;
 	SetComponentTickEnabled(false);
+	if (QuakeMarker.IsValid())
+	{
+		QuakeMarker->Destroy();
+	}
+	QuakeMarker.Reset();
 
 	AActor* Owner = GetOwner();
 	UWorld* World = GetWorld();
@@ -332,13 +367,20 @@ void UDevourAberrationComponent::ResolveQuake()
 		if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !(TargetHealth && TargetHealth->IsDead()) && Quake.Knockback > 0.0f)
 		{
 			const FVector Away = (Target->GetActorLocation() - QuakeOrigin).GetSafeNormal2D();
-			TargetCharacter->LaunchCharacter(Away * Quake.Knockback + FVector(0.0f, 0.0f, Quake.Knockback * 0.3f), true, true);
+			TargetCharacter->LaunchCharacter(Away * Quake.Knockback + FVector(0.0f, 0.0f, Quake.Knockback * Quake.KnockbackLift), true, true);
 		}
 	}
 
-#if ENABLE_DRAW_DEBUG
-	DrawDebugBox(World, QuakeOrigin + Forward * QuakeLength * 0.5f, FVector(QuakeLength * 0.5f, QuakeWidth * 0.5f, Quake.Height * 0.5f), QuakeRotation, FColor::Red, false, 0.3f, 0, 4.0f);
-#endif
+	// short red flash of the same footprint so the slam reads even on a whiff
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ADevourGroundMarker* Impact = World->SpawnActor<ADevourGroundMarker>(QuakeOrigin, FRotator::ZeroRotator, SpawnParams))
+	{
+		Impact->Setup(EDevourMarkerShape::Box, FVector2D(QuakeLength, QuakeWidth), FLinearColor(1.0f, 0.15f, 0.05f, 0.7f), FLinearColor(1.0f, 0.15f, 0.05f, 0.0f), 0.35f);
+		PlaceQuakeMarker(Impact);
+	}
+
+	OnQuakeResolved.Broadcast(Hit.Num());
 }
 
 void UDevourAberrationComponent::DoCarapace()
@@ -405,6 +447,10 @@ void UDevourAberrationComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 	{
 		World->GetTimerManager().ClearTimer(ActiveTimer);
 		World->GetTimerManager().ClearTimer(QuakeTimer);
+	}
+	if (QuakeMarker.IsValid())
+	{
+		QuakeMarker->Destroy();
 	}
 	Super::EndPlay(EndPlayReason);
 }

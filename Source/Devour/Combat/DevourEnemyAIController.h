@@ -28,8 +28,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "AI")
 	EDevourAIState GetState() const { return State; }
 
-	/** hit react started. ignored mid swing since swings can't be cancelled yet */
-	void NotifyStaggered(float Duration);
+	/** heavy hits cancel a swing, light ones are shrugged off mid swing. returns false when the hit react shouldn't play */
+	bool NotifyStaggered(float Duration, bool bHeavy);
 
 	void NotifyDied();
 

@@ -6,6 +6,8 @@
 #include "DevourFormHUD.generated.h"
 
 class UTextBlock;
+class UProgressBar;
+class ADevourCharacter;
 class UDevourAberrationComponent;
 class UDevourProgressionComponent;
 
@@ -23,6 +25,8 @@ public:
 	void InitForAberrations(UDevourAberrationComponent* InAberrations);
 
 	void InitForProgression(UDevourProgressionComponent* InProgression);
+
+	void InitForDevour(ADevourCharacter* InCharacter);
 
 protected:
 
@@ -63,4 +67,34 @@ private:
 	void RefreshWave();
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> WaveLabel;
+
+	// devour prompt and hold bar
+	void RefreshDevour(float DeltaTime);
+
+	UPROPERTY(Transient)
+	TObjectPtr<ADevourCharacter> Devourer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> DevourPrompt;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> DevourBar;
+
+	// the corpse scan walks every enemy, so it runs a few times a second not every frame
+	float PromptScanTimer = 0.0f;
+	bool bCorpseNearby = false;
+
+	// big centered banner when a class rank goes up
+	UFUNCTION()
+	void HandleRankUp(EDevourForm EnemyClass, int32 NewRank);
+
+	void RefreshRankBanner(float DeltaTime);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> RankBanner;
+
+	float RankBannerAge = 0.0f;
+	bool bRankBannerActive = false;
+
+	static constexpr float RankBannerDuration = 2.5f;
 };

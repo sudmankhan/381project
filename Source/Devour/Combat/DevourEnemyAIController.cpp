@@ -36,16 +36,30 @@ void ADevourEnemyAIController::SetState(EDevourAIState NewState, float Duration)
 	StateEndTime = GetWorld()->GetTimeSeconds() + Duration;
 }
 
-void ADevourEnemyAIController::NotifyStaggered(float Duration)
+bool ADevourEnemyAIController::NotifyStaggered(float Duration, bool bHeavy)
 {
 	const ADevourEnemy* Enemy = Cast<ADevourEnemy>(GetPawn());
-	if (!Enemy || Enemy->IsPassive() || State == EDevourAIState::Dead || State == EDevourAIState::Attack || State == EDevourAIState::Stagger)
+	if (!Enemy || Enemy->IsPassive() || State == EDevourAIState::Dead || State == EDevourAIState::Stagger)
 	{
-		return;
+		return true;
+	}
+
+	if (State == EDevourAIState::Attack)
+	{
+		// light hits don't break a swing, and the react anim would fake it
+		if (!bHeavy)
+		{
+			return false;
+		}
+		if (UDevourMeleeComponent* Melee = Enemy->GetMelee())
+		{
+			Melee->CancelAttack();
+		}
 	}
 
 	StopMovement();
 	SetState(EDevourAIState::Stagger, Duration);
+	return true;
 }
 
 void ADevourEnemyAIController::NotifyDied()

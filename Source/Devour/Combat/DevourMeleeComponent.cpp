@@ -83,6 +83,33 @@ void UDevourMeleeComponent::HandleOwnerDeath(UDevourHealthComponent* HealthComp,
 	GetWorld()->GetTimerManager().ClearTimer(RecoveryTimer);
 }
 
+bool UDevourMeleeComponent::CancelAttack()
+{
+	UWorld* World = GetWorld();
+	if (!World || !bIsAttacking)
+	{
+		return false;
+	}
+
+	// a stale hit timer would still land damage mid stagger
+	FTimerManager& Timers = World->GetTimerManager();
+	Timers.ClearTimer(HitTimer);
+	Timers.ClearTimer(RecoveryTimer);
+	ResetCombo();
+	bIsAttacking = false;
+	bHitResolved = true;
+
+	if (ActiveAttack.Montage)
+	{
+		if (ACharacter* Character = Cast<ACharacter>(GetOwner()))
+		{
+			Character->StopAnimMontage(ActiveAttack.Montage);
+		}
+	}
+	OnAttackCancelled.Broadcast();
+	return true;
+}
+
 bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bool bAberration)
 {
 	AActor* Owner = GetOwner();
@@ -260,7 +287,7 @@ void UDevourMeleeComponent::ResolveHit()
 			if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !bTargetDead && ActiveAttack.KnockbackImpulse > 0.0f)
 			{
 				const FVector Away = (Target->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D();
-				TargetCharacter->LaunchCharacter(Away * ActiveAttack.KnockbackImpulse + FVector(0.0f, 0.0f, ActiveAttack.KnockbackImpulse * 0.25f), true, true);
+				TargetCharacter->LaunchCharacter(Away * ActiveAttack.KnockbackImpulse + FVector(0.0f, 0.0f, ActiveAttack.KnockbackImpulse * KnockbackLift), true, true);
 			}
 
 			OnAttackHit.Broadcast(Target, Target->GetActorLocation());

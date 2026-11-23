@@ -154,10 +154,48 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Aberration|Shake", meta = (Units = "s"))
 	float AberrationShakeDuration = 0.3f;
 
+	/** the quake slam shakes harder than a cleave hit, and always lands even on a whiff */
+	UPROPERTY(EditAnywhere, Category="Aberration|Shake")
+	float QuakeShakeStrength = 18.0f;
+
+	UPROPERTY(EditAnywhere, Category="Aberration|Shake", meta = (Units = "s"))
+	float QuakeShakeDuration = 0.45f;
+
 	UFUNCTION()
 	void HandleSwingResolved(int32 HitCount, bool bAberration);
 
+	UFUNCTION()
+	void HandleQuakeResolved(int32 HitCount);
+
+	void StartShake(float Strength, float Duration);
+
+	/** real seconds the game freezes (almost) when a normal swing connects */
+	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0, Units = "s"))
+	float HitStopDuration = 0.04f;
+
+	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0, Units = "s"))
+	float AberrationHitStopDuration = 0.09f;
+
+	/** getting hit, short so it doesn't feel like lag */
+	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0, Units = "s"))
+	float HurtHitStopDuration = 0.06f;
+
+	/** world speed during the freeze, 0.05 = 5% */
+	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0.0001, ClampMax = 1))
+	float HitStopTimeDilation = 0.05f;
+
+	UFUNCTION()
+	void HandleHealthChanged(UDevourHealthComponent* HealthComp, float NewHealth, float Delta);
+
+	void StartHitStop(float RealSeconds);
+	void EndHitStop();
+
+	FTimerHandle HitStopTimer;
+	bool bHitStopActive = false;
+
 	float ShakeTimeLeft = 0.0f;
+	float ShakeStrength = 0.0f;
+	float ShakeDuration = 0.0f;
 	FVector BaseCameraOffset = FVector::ZeroVector;
 
 	bool bShowAttackRange = false;
@@ -245,6 +283,18 @@ public:
 	/** letting go early cancels */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoDevourStop();
+
+	/** true while the hold is running */
+	UFUNCTION(BlueprintPure, Category="Devour")
+	bool IsDevouring() const;
+
+	/** 0 to 1 through the hold, 0 when not eating */
+	UFUNCTION(BlueprintPure, Category="Devour")
+	float GetDevourProgress() const;
+
+	/** an elite corpse is in reach, for the prompt */
+	UFUNCTION(BlueprintPure, Category="Devour")
+	bool HasDevourTarget() const { return FindDevourTarget() != nullptr; }
 
 public:
 

@@ -64,6 +64,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves")
 	TArray<TObjectPtr<AActor>> DefaultSpawnPoints;
 
+	/** most regular enemies swinging at once, the rest wait their turn. elites ignore it. 0 means no cap */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Waves", meta = (ClampMin = 0))
+	int32 MaxAttackers = 2;
+
 	int32 GetLastWave() const;
 
 	/** the Nth enemy of a row cycles through that row's points */

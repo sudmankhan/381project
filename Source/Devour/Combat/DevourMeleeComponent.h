@@ -108,6 +108,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bIsAttacking; }
 
+	/** numbers of the swing in progress, differs from Attack for one-off swings */
+	const FDevourMeleeAttack& GetActiveAttack() const { return ActiveAttack; }
+
 	/** Queued combo spacing, or full swing and recovery for a standalone attack. */
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	float GetSwingTime() const;

@@ -9,6 +9,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/RootMotionSource.h"
 #include "UObject/ConstructorHelpers.h"
 
 ADevourEnemy::ADevourEnemy()
@@ -62,11 +63,61 @@ void ADevourEnemy::ConfigureWaveEnemy(EDevourEnemyTier InTier, EDevourForm InFor
 	Tier = InTier;
 	GrantedForm = InForm;
 	GrantedAberration = InAberration;
+	// before finish spawning, so a wave row's own max health can still override the class number
+	ApplyClassProfile();
+}
+
+void ADevourEnemy::ApplyClassProfile()
+{
+	if (bProfileApplied)
+	{
+		return;
+	}
+	bProfileApplied = true;
+	// dummies keep their hand tuned numbers
+	if (!bApplyClassProfile || bPassive)
+	{
+		return;
+	}
+
+	const FDevourEnemyClassProfile& Profile = FDevourEnemyClassProfile::ForClass(GrantedForm);
+	const bool bElite = Tier == EDevourEnemyTier::Elite;
+	const float Size = bElite ? EliteScale : 1.0f;
+
+	Health->MaxHealth *= Profile.Health * (bElite ? EliteHealthMultiplier : 1.0f);
+	GetCharacterMovement()->MaxWalkSpeed *= Profile.Speed * (bElite ? EliteSpeedMultiplier : 1.0f);
+
+	FDevourMeleeAttack& Attack = Melee->Attack;
+	Attack.Damage *= Profile.Damage * (bElite ? EliteDamageMultiplier : 1.0f);
+	Attack.Range *= Profile.Range * Size;
+	Attack.Radius *= Profile.Radius * Size;
+	Attack.WindupTime *= Profile.Windup;
+	Attack.RecoveryTime *= Profile.Recovery;
+	Attack.KnockbackImpulse *= Profile.Knockback;
+
+	if (Size != 1.0f)
+	{
+		SetActorScale3D(GetActorScale3D() * Size);
+	}
+
+	bSuperArmor = Profile.bSuperArmor;
+	bGuard = Profile.bGuard;
+	bLunge = Profile.bLunge;
+	bHasSpecial = Profile.Special.bEnabled;
+	SpecialSwing = Profile.Special;
 }
 
 void ADevourEnemy::BeginPlay()
 {
+	// placed enemies never went through the wave spawn. health reads its max in its own begin play, so this goes first
+	ApplyClassProfile();
+
 	Super::BeginPlay();
+
+	if (bGuard)
+	{
+		Health->DamageModifier.BindUObject(this, &ADevourEnemy::ModifyIncomingDamage);
+	}
 
 	Health->OnHealthChanged.AddDynamic(this, &ADevourEnemy::HandleHealthChanged);
 	Health->OnDeath.AddDynamic(this, &ADevourEnemy::HandleDeath);
@@ -83,18 +134,20 @@ void ADevourEnemy::HandleAttackStarted()
 		return;
 	}
 
-	const float Windup = Melee->Attack.WindupTime;
+	// the active swing, so special swings telegraph their own size
+	const FDevourMeleeAttack& Swing = Melee->GetActiveAttack();
+	const float Windup = Swing.WindupTime;
 	if (bShowTelegraph && Windup > 0.0f)
 	{
 		ClearTelegraph();
 		// marker sits where the hit sphere will, flat on the floor. ai already turned us toward the target
-		const FVector Center = GetActorLocation() + GetActorForwardVector() * Melee->Attack.Range;
+		const FVector Center = GetActorLocation() + GetActorForwardVector() * Swing.Range;
 		const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		if (ADevourGroundMarker* Marker = World->SpawnActor<ADevourGroundMarker>(FVector(Center.X, Center.Y, GroundZ), FRotator::ZeroRotator, Params))
 		{
-			Marker->Setup(EDevourMarkerShape::Disc, FVector2D(Melee->Attack.Radius * 2.0f, 0.0f), TelegraphStartColor, TelegraphEndColor, Windup);
+			Marker->Setup(EDevourMarkerShape::Disc, FVector2D(Swing.Radius * 2.0f, 0.0f), TelegraphStartColor, TelegraphEndColor, Windup);
 			Telegraph = Marker;
 		}
 	}
@@ -111,6 +164,185 @@ void ADevourEnemy::HandleAttackCancelled()
 	ClearTelegraph();
 }
 
+bool ADevourEnemy::IsLunging() const
+{
+	const UWorld* World = GetWorld();
+	return World && World->GetTimeSeconds() < LungeEndTime;
+}
+
+float ADevourEnemy::GetLungeCooldown() const
+{
+	return LungeCooldownTime * (Tier == EDevourEnemyTier::Elite ? EliteLungeCooldownMultiplier : 1.0f);
+}
+
+void ADevourEnemy::StartLunge(AActor* Target)
+{
+	UWorld* World = GetWorld();
+	if (!Target || !World || Health->IsDead())
+	{
+		return;
+	}
+
+	LungeTarget = Target;
+	LungeEndTime = World->GetTimeSeconds() + LungeWindup + LungeDuration;
+	GetCharacterMovement()->StopMovementImmediately();
+
+	FVector To = Target->GetActorLocation() - GetActorLocation();
+	To.Z = 0.0f;
+	const float Dist = To.Size();
+	const float Yaw = To.Rotation().Yaw;
+	SetActorRotation(FRotator(0.0f, Yaw, 0.0f));
+
+	// lane on the floor so the dash can be read and sidestepped
+	if (bShowTelegraph)
+	{
+		ClearTelegraph();
+		const float Length = FMath::Min(Dist, LungeMaxRange);
+		const FVector Center = GetActorLocation() + To.GetSafeNormal() * Length * 0.5f;
+		const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ADevourGroundMarker* Marker = World->SpawnActor<ADevourGroundMarker>(FVector(Center.X, Center.Y, GroundZ), FRotator(0.0f, Yaw, 0.0f), Params))
+		{
+			Marker->Setup(EDevourMarkerShape::Box, FVector2D(Length, 90.0f), TelegraphStartColor, TelegraphEndColor, LungeWindup);
+			Telegraph = Marker;
+		}
+	}
+	OnTelegraphStarted(LungeWindup);
+	World->GetTimerManager().SetTimer(LungeTimer, this, &ADevourEnemy::DoLungeDash, LungeWindup, false);
+}
+
+void ADevourEnemy::DoLungeDash()
+{
+	ClearTelegraph();
+	const AActor* Target = LungeTarget.Get();
+	if (!Target || Health->IsDead())
+	{
+		return;
+	}
+
+	// aim at where they are now, the lane was only a warning
+	FVector To = Target->GetActorLocation() - GetActorLocation();
+	To.Z = 0.0f;
+	const float Dist = To.Size();
+	const FVector Dir = To.GetSafeNormal();
+	// stop inside swing reach so the bite follows straight away
+	const float Travel = FMath::Clamp(Dist - Melee->Attack.Range, 0.0f, LungeMaxRange);
+	if (Travel < 10.0f)
+	{
+		return;
+	}
+	SetActorRotation(FRotator(0.0f, Dir.Rotation().Yaw, 0.0f));
+
+	// root motion so the distance is exact, same trick as the feast dash
+	const FVector Start = GetActorLocation();
+	TSharedPtr<FRootMotionSource_MoveToForce> Dash = MakeShared<FRootMotionSource_MoveToForce>();
+	Dash->InstanceName = TEXT("DevourEnemyLunge");
+	Dash->AccumulateMode = ERootMotionAccumulateMode::Override;
+	Dash->Priority = 5;
+	Dash->StartLocation = Start;
+	Dash->TargetLocation = Start + Dir * Travel;
+	Dash->Duration = FMath::Max(LungeDuration, 0.05f);
+	Dash->bRestrictSpeedToExpected = false;
+	Dash->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
+	Dash->FinishVelocityParams.ClampVelocity = 0.0f;
+	GetCharacterMovement()->ApplyRootMotionSource(Dash);
+}
+
+void ADevourEnemy::CancelLunge()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(LungeTimer);
+	}
+	LungeEndTime = 0.0;
+	ClearTelegraph();
+	GetCharacterMovement()->RemoveRootMotionSource(TEXT("DevourEnemyLunge"));
+}
+
+bool ADevourEnemy::HasSpecial() const
+{
+	return Tier == EDevourEnemyTier::Elite && bHasSpecial;
+}
+
+float ADevourEnemy::GetSpecialCooldown() const
+{
+	return SpecialSwing.Cooldown;
+}
+
+FDevourMeleeAttack ADevourEnemy::BuildSpecialAttack() const
+{
+	// built off the final numbers, so bp tuning and the elite boost carry into it
+	FDevourMeleeAttack Swing = Melee->Attack;
+	Swing.Damage *= SpecialSwing.Damage;
+	Swing.Radius *= SpecialSwing.Radius;
+	if (SpecialSwing.Range >= 0.0f)
+	{
+		Swing.Range = SpecialSwing.Range * GetActorScale3D().X;
+	}
+	Swing.WindupTime *= SpecialSwing.Windup;
+	Swing.KnockbackImpulse *= SpecialSwing.Knockback;
+	return Swing;
+}
+
+bool ADevourEnemy::IsGuardUp() const
+{
+	const UWorld* World = GetWorld();
+	if (!bGuard || !World || Health->IsDead() || Melee->IsAttacking())
+	{
+		return false;
+	}
+	return World->GetTimeSeconds() >= GuardBrokenUntil;
+}
+
+float ADevourEnemy::ModifyIncomingDamage(float Damage, AActor* Causer)
+{
+	if (!Causer || !IsGuardUp())
+	{
+		return Damage;
+	}
+
+	// only the front is covered, flanking goes straight through
+	const FVector ToCauser = (Causer->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	const float Facing = FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(), ToCauser);
+	if (Facing < FMath::Cos(FMath::DegreesToRadians(GuardArc * 0.5f)))
+	{
+		return Damage;
+	}
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastGuardHitTime > GuardResetTime)
+	{
+		GuardAbsorbed = 0.0f;
+	}
+	LastGuardHitTime = Now;
+	GuardAbsorbed += Damage;
+	OnGuardBlocked(Damage);
+
+	if (GuardAbsorbed >= GuardBreakDamage)
+	{
+		BreakGuard();
+	}
+	return Damage * GuardDamageTaken;
+}
+
+void ADevourEnemy::BreakGuard()
+{
+	GuardAbsorbed = 0.0f;
+	GuardBrokenUntil = GetWorld()->GetTimeSeconds() + GuardBrokenTime;
+
+	// open and stunned for the window
+	if (ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController()))
+	{
+		AI->NotifyStaggered(GuardBrokenTime, true);
+	}
+	if (HitReactHeavy)
+	{
+		PlayAnimMontage(HitReactHeavy);
+	}
+	OnGuardBroken();
+}
+
 void ADevourEnemy::ClearTelegraph()
 {
 	if (Telegraph.IsValid())
@@ -125,7 +357,8 @@ void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float
 	if (Delta < 0.0f)
 	{
 		// death handler takes over for the killing blow
-		if (NewHealth > 0.0f)
+		// super armor eats the flinch, the hit itself still lands
+		if (NewHealth > 0.0f && !bSuperArmor)
 		{
 			const bool bHeavy = -Delta >= HealthComp->MaxHealth * HeavyHitFraction;
 			if (UAnimMontage* Reaction = bHeavy ? HitReactHeavy : HitReactLight)
@@ -175,6 +408,7 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 {
 	OnKilled(Killer);
 	ClearTelegraph();
+	CancelLunge();
 
 	// class kills grow the killer's matching aberration
 	if (Killer)

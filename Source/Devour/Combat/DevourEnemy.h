@@ -4,6 +4,9 @@
 #include "GameFramework/Character.h"
 #include "DevourFormComponent.h"
 #include "DevourAberrationComponent.h"
+#include "DevourEnemyProfile.h"
+#include "DevourMeleeComponent.h"
+#include "TimerManager.h"
 #include "DevourEnemy.generated.h"
 
 class UDevourHealthComponent;
@@ -58,6 +61,27 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Enemy")
 	bool Devour(AActor* Eater);
 
+	/** multiplies the enemy's own numbers by its class and tier. runs once, from the wave spawn or begin play */
+	void ApplyClassProfile();
+
+	// class behavior the ai asks about
+	bool CanLunge() const { return bLunge; }
+	bool IsLunging() const;
+	float GetLungeRangeMin() const { return LungeMinRange; }
+	float GetLungeRangeMax() const { return LungeMaxRange; }
+	float GetLungeCooldown() const;
+	float GetLungeTotalTime() const { return LungeWindup + LungeDuration; }
+	void StartLunge(AActor* Target);
+	void CancelLunge();
+
+	/** elites only */
+	bool HasSpecial() const;
+	FDevourMeleeAttack BuildSpecialAttack() const;
+	float GetSpecialCooldown() const;
+
+	bool HasSuperArmor() const { return bSuperArmor; }
+	bool IsGuardUp() const;
+
 protected:
 
 	/** what an elite gives up when devoured. stand-ins until classes exist */
@@ -95,6 +119,73 @@ protected:
 	/** fraction of max hp in one hit that counts as heavy */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React", meta = (ClampMin = 0, ClampMax = 1))
 	float HeavyHitFraction = 0.3f;
+
+	/** off keeps the enemy's own numbers, no class or tier scaling. passive dummies never get it */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Class")
+	bool bApplyClassProfile = true;
+
+	// elites stack these on top of the class numbers
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
+	float EliteHealthMultiplier = 4.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
+	float EliteDamageMultiplier = 1.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
+	float EliteSpeedMultiplier = 1.1f;
+
+	/** also scales reach and hit size */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.5))
+	float EliteScale = 1.3f;
+
+	/** elite lunges come this much faster */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
+	float EliteLungeCooldownMultiplier = 0.5f;
+
+	// beast lunge
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0, Units = "cm"))
+	float LungeMinRange = 350.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0, Units = "cm"))
+	float LungeMaxRange = 750.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0, Units = "s"))
+	float LungeCooldownTime = 4.0f;
+
+	/** crouch before the dash, the lane marker shows it */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0.05, Units = "s"))
+	float LungeWindup = 0.45f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0.05, Units = "s"))
+	float LungeDuration = 0.2f;
+
+	// bulwark guard
+	/** total width of the guarded cone in front */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, ClampMax = 360, Units = "deg"))
+	float GuardArc = 140.0f;
+
+	/** fraction of a guarded hit that still lands */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, ClampMax = 1))
+	float GuardDamageTaken = 0.2f;
+
+	/** raw damage blocked before the guard breaks */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 1))
+	float GuardBreakDamage = 60.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "s"))
+	float GuardBrokenTime = 2.0f;
+
+	/** chip damage is forgotten after this long without a blocked hit */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "s"))
+	float GuardResetTime = 3.0f;
+
+	/** bp hook, a hit was absorbed by the guard */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")
+	void OnGuardBlocked(float Damage);
+
+	/** bp hook, the guard just broke and the enemy is open */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")
+	void OnGuardBroken();
 
 	/** floor marker over the hit area while the swing winds up */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Telegraph")
@@ -141,6 +232,27 @@ private:
 	void ClearTelegraph();
 
 	TWeakObjectPtr<class ADevourGroundMarker> Telegraph;
+
+	// set by the class profile
+	bool bProfileApplied = false;
+	bool bSuperArmor = false;
+	bool bGuard = false;
+	bool bLunge = false;
+	bool bHasSpecial = false;
+	FDevourSpecialSwing SpecialSwing;
+
+	// lunge state
+	void DoLungeDash();
+	TWeakObjectPtr<AActor> LungeTarget;
+	FTimerHandle LungeTimer;
+	double LungeEndTime = 0.0;
+
+	// guard state
+	float ModifyIncomingDamage(float Damage, AActor* Causer);
+	void BreakGuard();
+	float GuardAbsorbed = 0.0f;
+	double LastGuardHitTime = 0.0;
+	double GuardBrokenUntil = 0.0;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDevourHealthComponent> Health;

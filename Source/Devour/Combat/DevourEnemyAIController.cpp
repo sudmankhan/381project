@@ -2,6 +2,8 @@
 #include "DevourEnemy.h"
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
+#include "DevourWaveDirector.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -38,15 +40,15 @@ void ADevourEnemyAIController::SetState(EDevourAIState NewState, float Duration)
 
 bool ADevourEnemyAIController::NotifyStaggered(float Duration, bool bHeavy)
 {
-	const ADevourEnemy* Enemy = Cast<ADevourEnemy>(GetPawn());
+	ADevourEnemy* Enemy = Cast<ADevourEnemy>(GetPawn());
 	if (!Enemy || Enemy->IsPassive() || State == EDevourAIState::Dead || State == EDevourAIState::Stagger)
 	{
 		return true;
 	}
 
-	if (State == EDevourAIState::Attack)
+	if (State == EDevourAIState::Attack || State == EDevourAIState::Lunge)
 	{
-		// light hits don't break a swing, and the react anim would fake it
+		// light hits don't break a swing or a lunge windup, and the react anim would fake it
 		if (!bHeavy)
 		{
 			return false;
@@ -55,11 +57,49 @@ bool ADevourEnemyAIController::NotifyStaggered(float Duration, bool bHeavy)
 		{
 			Melee->CancelAttack();
 		}
+		if (State == EDevourAIState::Lunge)
+		{
+			Enemy->CancelLunge();
+		}
 	}
 
 	StopMovement();
 	SetState(EDevourAIState::Stagger, Duration);
 	return true;
+}
+
+bool ADevourEnemyAIController::HasAttackSlot(const ADevourEnemy* Enemy)
+{
+	// elites are the threat, the cap only holds back the crowd
+	if (Enemy->GetTier() == EDevourEnemyTier::Elite)
+	{
+		return true;
+	}
+
+	if (!bDirectorSearched)
+	{
+		bDirectorSearched = true;
+		for (TActorIterator<ADevourWaveDirector> It(GetWorld()); It; ++It)
+		{
+			Director = *It;
+			break;
+		}
+	}
+	const int32 Max = Director.IsValid() ? Director->MaxAttackers : 0;
+	if (Max <= 0)
+	{
+		return true;
+	}
+
+	int32 Attacking = 0;
+	for (TActorIterator<ADevourEnemyAIController> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && It->GetState() == EDevourAIState::Attack)
+		{
+			++Attacking;
+		}
+	}
+	return Attacking < Max;
 }
 
 void ADevourEnemyAIController::NotifyDied()
@@ -116,6 +156,15 @@ void ADevourEnemyAIController::Think()
 		}
 		return;
 	}
+	// crouch and dash run on the enemy's timers, we just wait them out
+	if (State == EDevourAIState::Lunge)
+	{
+		if (Now >= StateEndTime && !Enemy->IsLunging())
+		{
+			SetState(EDevourAIState::Chase);
+		}
+		return;
+	}
 
 	APawn* Target = UGameplayStatics::GetPlayerPawn(this, 0);
 	const UDevourHealthComponent* TargetHealth = Target ? Target->FindComponentByClass<UDevourHealthComponent>() : nullptr;
@@ -155,10 +204,39 @@ void ADevourEnemyAIController::Think()
 		StopMovement();
 		const FVector ToTarget = Target->GetActorLocation() - Enemy->GetActorLocation();
 		Enemy->SetActorRotation(FRotator(0.0f, ToTarget.Rotation().Yaw, 0.0f));
-		if (Melee->TryAttack())
+		// attacker cap full, wait here facing them until a slot frees up
+		if (!HasAttackSlot(Enemy))
+		{
+			return;
+		}
+
+		bool bStarted;
+		if (Enemy->HasSpecial() && Now >= NextSpecialTime)
+		{
+			bStarted = Melee->TryAttackWith(Enemy->BuildSpecialAttack());
+			if (bStarted)
+			{
+				NextSpecialTime = Now + Enemy->GetSpecialCooldown();
+			}
+		}
+		else
+		{
+			bStarted = Melee->TryAttack();
+		}
+		if (bStarted)
 		{
 			SetState(EDevourAIState::Attack);
 		}
+		return;
+	}
+
+	// beasts close the gap with a lunge when the player is in the sweet spot
+	if (Enemy->CanLunge() && Now >= NextLungeTime && Dist >= Enemy->GetLungeRangeMin() && Dist <= Enemy->GetLungeRangeMax())
+	{
+		StopMovement();
+		NextLungeTime = Now + Enemy->GetLungeCooldown();
+		Enemy->StartLunge(Target);
+		SetState(EDevourAIState::Lunge, Enemy->GetLungeTotalTime());
 		return;
 	}
 

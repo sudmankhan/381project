@@ -4,6 +4,8 @@
 #include "AIController.h"
 #include "DevourEnemyAIController.generated.h"
 
+class ADevourEnemy;
+
 UENUM(BlueprintType)
 enum class EDevourAIState : uint8
 {
@@ -12,7 +14,8 @@ enum class EDevourAIState : uint8
 	Attack,
 	Recover,
 	Stagger,
-	Dead
+	Dead,
+	Lunge
 };
 
 // small state machine on a timer, not a bt. attacks go through the enemy's melee comp
@@ -61,6 +64,14 @@ private:
 
 	void Think();
 	void SetState(EDevourAIState NewState, float Duration = 0.0f);
+
+	// false while the director's attacker cap is full
+	bool HasAttackSlot(const ADevourEnemy* Enemy);
+
+	TWeakObjectPtr<class ADevourWaveDirector> Director;
+	bool bDirectorSearched = false;
+	double NextLungeTime = 0.0;
+	double NextSpecialTime = 0.0;
 
 	EDevourAIState State = EDevourAIState::Idle;
 	double StateEndTime = 0.0;

@@ -125,6 +125,12 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AberrationAction;
 
+	/** debug: K opens every form and aberration */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DebugUnlockAllAction;
+
+	void DebugUnlockAll();
+
 	/** B empties the slot; Z/X/C/V select learned powers. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInputAction>> AberrationEquipActions;

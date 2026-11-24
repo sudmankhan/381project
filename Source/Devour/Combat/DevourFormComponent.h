@@ -109,7 +109,7 @@ public:
 
 	/** Desired spacing between queued swings, before attack-speed buffs. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Executioner Combo", meta = (ClampMin = 0.15, ClampMax = 1, Units = "s"))
-	float ExecutionerAttackInterval = 0.60f;
+	float ExecutionerAttackInterval = 0.75f;
 
 	/** Short crossfade keeps rapid chains responsive without snapping poses. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Executioner Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
@@ -126,7 +126,7 @@ public:
 	TArray<float> BeastHitFractions;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo", meta = (ClampMin = 0.15, ClampMax = 1, Units = "s"))
-	float BeastAttackInterval = 0.30f;
+	float BeastAttackInterval = 0.40f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
 	float BeastBlendTime = 0.06f;
@@ -138,7 +138,7 @@ public:
 	TArray<float> MaulerHitFractions;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Mauler Combo", meta = (ClampMin = 0.15, ClampMax = 2, Units = "s"))
-	float MaulerAttackInterval = 0.85f;
+	float MaulerAttackInterval = 1.10f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Mauler Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
 	float MaulerBlendTime = 0.12f;
@@ -150,7 +150,7 @@ public:
 	TArray<float> BulwarkHitFractions;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Bulwark Combo", meta = (ClampMin = 0.15, ClampMax = 2, Units = "s"))
-	float BulwarkAttackInterval = 0.50f;
+	float BulwarkAttackInterval = 0.65f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Bulwark Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
 	float BulwarkBlendTime = 0.08f;
@@ -166,9 +166,9 @@ public:
 	EDevourForm GetForm() const { return CurrentForm; }
 
 	/** base is always open. the rest come from clearing waves that grant them */
-	/** debug: every form is selectable with keys 0-4. turn off to play with real unlocks */
+	/** debug: every form is selectable from the start. off by default, the K key unlocks everything on demand */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms")
-	bool bDebugUnlockAllForms = true;
+	bool bDebugUnlockAllForms = false;
 
 	UFUNCTION(BlueprintPure, Category = "Forms")
 	bool IsFormUnlocked(EDevourForm Form) const { return bDebugUnlockAllForms || Form == EDevourForm::Base || UnlockedForms.Contains(Form); }

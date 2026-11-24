@@ -3,6 +3,8 @@
 #include "DevourCharacter.h"
 #include "DevourEnemySpawner.h"
 #include "DevourWaveDirector.h"
+#include "Core/DevourGameInstance.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -179,12 +181,44 @@ void UDevourWaveComponent::SpawnNextEnemy()
 		Enemy->GetHealth()->MaxHealth = Spawn.MaxHealth;
 		Enemy->GetMelee()->Attack = Spawn.Attack;
 	}
+	// last, so wave row health and saved attack numbers are scaled too. health reads MaxHealth in BeginPlay, which is after this
+	ApplyThreat(Enemy);
 	TrackEnemy(Enemy);
 	--PendingSpawns;
 	FailedSpawnAttempts = 0;
 	Enemy->FinishSpawning(Enemy->GetActorTransform());
 	if (PendingSpawns == 0) GetWorld()->GetTimerManager().ClearTimer(SpawnTimer);
 	CheckWaveCleared();
+}
+
+float UDevourWaveComponent::GetThreat() const
+{
+	int32 Cleared = 0;
+	if (const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		Cleared = GI->WavesCleared;
+	}
+	return 1.0f - FMath::Exp(-ThreatRate * Cleared);
+}
+
+void UDevourWaveComponent::ApplyThreat(ADevourEnemy* Enemy) const
+{
+	if (Enemy->IsPassive())
+	{
+		return;
+	}
+	float Threat = GetThreat();
+	if (Enemy->GetTier() == EDevourEnemyTier::Elite)
+	{
+		Threat *= EliteThreatScale;
+	}
+	if (Threat <= 0.0f)
+	{
+		return;
+	}
+	Enemy->GetHealth()->MaxHealth *= 1.0f + MaxHealthBonus * Threat;
+	Enemy->GetMelee()->Attack.Damage *= 1.0f + MaxDamageBonus * Threat;
+	Enemy->GetCharacterMovement()->MaxWalkSpeed *= 1.0f + MaxSpeedBonus * Threat;
 }
 
 void UDevourWaveComponent::TrackEnemy(ADevourEnemy* Enemy)
@@ -224,7 +258,12 @@ void UDevourWaveComponent::CheckWaveCleared()
 		State = EDevourWaveState::AwaitingDevour;
 		return;
 	}
-	// wave is really over, reward the player
+	// wave is really over, enemies get tougher from here
+	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		++GI->WavesCleared;
+	}
+	// reward the player
 	if (ADevourCharacter* Player = Cast<ADevourCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
 	{
 		Player->ApplyWaveHeal();

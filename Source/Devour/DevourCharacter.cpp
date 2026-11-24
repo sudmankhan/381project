@@ -148,6 +148,12 @@ void ADevourCharacter::BeginPlay()
 	Super::BeginPlay();
 	ConfigureKnightVisual();
 
+	// swing animations must never move the capsule, the punch montage's root motion launched us forward in the air
+	if (UAnimInstance* Anim = GetMesh()->GetAnimInstance())
+	{
+		Anim->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+	}
+
 	if (Health)
 	{
 		Health->OnDeath.AddDynamic(this, &ADevourCharacter::HandleDeath);
@@ -257,6 +263,10 @@ void ADevourCharacter::EnsureAttackInput()
 	AberrationAction->ValueType = EInputActionValueType::Boolean;
 	AttackMappingContext->MapKey(AberrationAction, EKeys::RightMouseButton);
 	AttackMappingContext->MapKey(AberrationAction, EKeys::Gamepad_LeftTrigger);
+
+	DebugUnlockAllAction = NewObject<UInputAction>(this, TEXT("DevourDebugUnlockAllAction"));
+	DebugUnlockAllAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(DebugUnlockAllAction, EKeys::K);
 
 	DevourAction = NewObject<UInputAction>(this, TEXT("DevourDevourAction"));
 	DevourAction->ValueType = EInputActionValueType::Boolean;
@@ -482,6 +492,7 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
 		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
 		EnhancedInputComponent->BindAction(AberrationMenuAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAberrationMenu);
+		EnhancedInputComponent->BindAction(DebugUnlockAllAction, ETriggerEvent::Started, this, &ADevourCharacter::DebugUnlockAll);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Started, this, &ADevourCharacter::DoDevourStart);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Completed, this, &ADevourCharacter::DoDevourStop);
 		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &ADevourCharacter::DoInteract);
@@ -762,6 +773,24 @@ void ADevourCharacter::SetAberrationMenuOpen(bool bOpen)
 		FInputModeGameOnly Mode;
 		Mode.SetConsumeCaptureMouseDown(false);
 		PC->SetInputMode(Mode);
+	}
+}
+
+void ADevourCharacter::DebugUnlockAll()
+{
+	if (Forms)
+	{
+		for (const EDevourForm Form : { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark })
+		{
+			Forms->UnlockForm(Form);
+		}
+	}
+	if (Aberrations)
+	{
+		for (const EDevourAberration Power : { EDevourAberration::Cleave, EDevourAberration::Feast, EDevourAberration::Quake, EDevourAberration::Carapace })
+		{
+			Aberrations->UnlockAberration(Power);
+		}
 	}
 }
 

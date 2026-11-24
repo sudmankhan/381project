@@ -57,6 +57,10 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")
 	EDevourAberration EquippedAberration = EDevourAberration::None;
 
+	/** waves cleared this session across all levels, drives the enemy threat curve */
+	UPROPERTY(BlueprintReadOnly, Category = "Progression")
+	int32 WavesCleared = 0;
+
 	/** every kill, any class. drives the flat hp and damage bonus */
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")
 	int32 TotalKills = 0;

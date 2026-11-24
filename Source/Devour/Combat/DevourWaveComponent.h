@@ -50,6 +50,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves", meta = (ClampMin = "0.1"))
 	float SpawnInterval = 0.6f;
 
+	// enemy threat: grows with every wave cleared, fast at first then flattening toward the max bonuses.
+	// threat = 1 - e^(-rate * wavesCleared), so 0 at the start and approaching 1
+	/** how quickly the curve flattens. 0.29 reaches about 90% by wave 8 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
+	float ThreatRate = 0.29f;
+
+	/** added to the multiplier at full threat, 0.8 = enemies end up with 1.8x health */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
+	float MaxHealthBonus = 0.8f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
+	float MaxDamageBonus = 0.5f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
+	float MaxSpeedBonus = 0.15f;
+
+	/** elites feel the curve this much harder, 1.25 = a quarter more of every bonus */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 1))
+	float EliteThreatScale = 1.25f;
+
+	/** 0 to 1 */
+	UFUNCTION(BlueprintPure, Category = "Waves|Scaling")
+	float GetThreat() const;
+
 	UFUNCTION(BlueprintPure, Category = "Waves")
 	int32 GetCurrentWave() const { return CurrentWave; }
 	/** highest spawner wave when the level has spawners, otherwise the length of WaveEnemyCounts */
@@ -71,6 +95,7 @@ private:
 	void SpawnNextEnemy();
 	void TrackEnemy(ADevourEnemy* Enemy);
 	void CheckWaveCleared();
+	void ApplyThreat(ADevourEnemy* Enemy) const;
 	UFUNCTION() void EnemyDied(UDevourHealthComponent* Health, AActor* Killer);
 	UFUNCTION() void EnemyDestroyed(AActor* Enemy);
 	UFUNCTION() void PlayerDied(UDevourHealthComponent* Health, AActor* Killer);

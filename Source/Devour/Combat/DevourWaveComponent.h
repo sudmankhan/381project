@@ -84,6 +84,8 @@ private:
 	UPROPERTY(Transient) TSet<TObjectPtr<ADevourEnemy>> ActiveEnemies;
 	// designated elites, alive or dead. the next wave waits until each one is gone (devoured)
 	UPROPERTY(Transient) TSet<TObjectPtr<ADevourEnemy>> GateEnemies;
+	// classes spawned this wave, unlocked as forms when it clears
+	TSet<EDevourForm> WaveForms;
 	FTimerHandle WaveTimer;
 	FTimerHandle SpawnTimer;
 	EDevourWaveState State = EDevourWaveState::Waiting;

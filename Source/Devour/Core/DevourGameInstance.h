@@ -46,6 +46,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")
 	TMap<EDevourForm, int32> ClassScores;
 
+	/** forms opened by clearing waves, written by the player's form component */
+	TSet<EDevourForm> UnlockedForms;
+
 	/** every kill, any class. drives the flat hp and damage bonus */
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")
 	int32 TotalKills = 0;

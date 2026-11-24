@@ -86,11 +86,11 @@ struct FDevourFeastSettings
 
 	/** flat, not a percentage. per target hit */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast", meta = (ClampMin = 0))
-	float LifestealPerHit = 5.0f;
+	float LifestealPerHit = 3.0f;
 
 	// added per beast rank
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast|Rank", meta = (ClampMin = 0))
-	float LifestealPerRank = 2.0f;
+	float LifestealPerRank = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Feast|Rank", meta = (ClampMin = 0))
 	float AttackSpeedPerRank = 0.1f;

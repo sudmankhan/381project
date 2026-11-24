@@ -34,7 +34,11 @@ public:
 	float MaxHealthPerKill = 2.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression|Flat", meta = (ClampMin = 0))
-	float DamagePerKill = 0.2f;
+	float DamagePerKill = 0.15f;
+
+	/** kills past this stop adding flat health and damage, so long runs don't snowball. 0 = no cap */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression|Flat", meta = (ClampMin = 0))
+	int32 BonusKillCap = 40;
 
 	UPROPERTY(BlueprintAssignable, Category = "Progression")
 	FDevourRankUp OnRankUp;
@@ -53,10 +57,10 @@ public:
 	int32 GetTotalKills() const { return TotalKills; }
 
 	UFUNCTION(BlueprintPure, Category = "Progression")
-	float GetBonusMaxHealth() const { return TotalKills * MaxHealthPerKill; }
+	float GetBonusMaxHealth() const { return CappedKills() * MaxHealthPerKill; }
 
 	UFUNCTION(BlueprintPure, Category = "Progression")
-	float GetBonusDamage() const { return TotalKills * DamagePerKill; }
+	float GetBonusDamage() const { return CappedKills() * DamagePerKill; }
 
 	UFUNCTION(BlueprintPure, Category = "Progression")
 	int32 GetMaxRank() const { return RankScores.Num(); }
@@ -81,6 +85,8 @@ private:
 	void Save() const;
 
 	int32 TotalKills = 0;
+
+	int32 CappedKills() const { return BonusKillCap > 0 ? FMath::Min(TotalKills, BonusKillCap) : TotalKills; }
 
 	UPROPERTY(Transient)
 	TMap<EDevourForm, int32> Scores;

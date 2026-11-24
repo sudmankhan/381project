@@ -39,7 +39,7 @@ UDevourAberrationComponent::UDevourAberrationComponent()
 	Aberrations.Add(EDevourAberration::Feast,    MakeAberration(TEXT("Feast"),    20.f, 6.f));
 	Aberrations.Add(EDevourAberration::Quake,    MakeAberration(TEXT("Quake"),    20.f, 0.f));
 	// duration is the parry window, has to stay under the cooldown
-	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 3.f, 1.f));
+	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 6.f, 1.f));
 }
 
 void UDevourAberrationComponent::BeginPlay()

@@ -384,14 +384,7 @@ bool ADevourEnemy::Devour(AActor* Eater)
 	}
 	bDevourable = false;
 
-	if (UDevourFormComponent* Forms = Eater->FindComponentByClass<UDevourFormComponent>())
-	{
-		// base means "no form", don't wipe what the player has on
-		if (GrantedForm != EDevourForm::Base)
-		{
-			Forms->SetForm(GrantedForm);
-		}
-	}
+	// forms unlock from clearing waves, devouring only grants the aberration and switches to it
 	if (UDevourAberrationComponent* Aberrations = Eater->FindComponentByClass<UDevourAberrationComponent>())
 	{
 		if (GrantedAberration != EDevourAberration::None)

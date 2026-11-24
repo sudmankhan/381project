@@ -7,6 +7,7 @@
 #include "Components/TextBlock.h"
 #include "Components/ProgressBar.h"
 #include "DevourCharacter.h"
+#include "Combat/DevourHealthComponent.h"
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourWaveComponent.h"
 #include "Combat/DevourProgressionComponent.h"
@@ -135,6 +136,7 @@ void UDevourFormHUD::InitForForms(UDevourFormComponent* InForms)
 	if (Forms)
 	{
 		Forms->OnFormChanged.AddDynamic(this, &UDevourFormHUD::HandleFormChanged);
+		Forms->OnFormUnlocked.AddDynamic(this, &UDevourFormHUD::HandleFormChanged);
 	}
 	Refresh();
 }
@@ -266,7 +268,13 @@ void UDevourFormHUD::RefreshProgression()
 		return;
 	}
 
-	FString Text = FString::Printf(TEXT("Kills: %d   (+%.0f HP, +%.1f dmg)"), Progression->GetTotalKills(), Progression->GetBonusMaxHealth(), Progression->GetBonusDamage());
+	// temp health readout, sits with the ranks until there's a real bar
+	FString Text;
+	if (Devourer && Devourer->GetHealth())
+	{
+		Text = FString::Printf(TEXT("HP: %.0f / %.0f\n"), Devourer->GetHealth()->GetHealth(), Devourer->GetHealth()->MaxHealth);
+	}
+	Text += FString::Printf(TEXT("Kills: %d   (+%.0f HP, +%.1f dmg)"), Progression->GetTotalKills(), Progression->GetBonusMaxHealth(), Progression->GetBonusDamage());
 
 	// one line per class, named after the aberration it grows
 	const EDevourForm Classes[] = { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark };
@@ -371,6 +379,13 @@ void UDevourFormHUD::Refresh()
 		const FDevourFormData* Data = Forms->Forms.Find(Form);
 		const FText Name = Data ? Data->DisplayName : FText::FromString(TEXT("?"));
 		const bool bActive = (Form == Current);
+
+		if (!Forms->IsFormUnlocked(Form))
+		{
+			Label->SetText(FText::Format(NSLOCTEXT("DevourHUD", "FormLocked", "[{0}] ???"), FText::AsNumber(i)));
+			Label->SetColorAndOpacity(FSlateColor(FLinearColor(0.3f, 0.3f, 0.3f, 0.5f)));
+			continue;
+		}
 
 		Label->SetText(FText::Format(NSLOCTEXT("DevourHUD", "FormLabel", "[{0}] {1}"), FText::AsNumber(i), Name));
 		Label->SetColorAndOpacity(FSlateColor(bActive ? FLinearColor(1.0f, 0.85f, 0.1f) : FLinearColor(0.5f, 0.5f, 0.5f, 0.7f)));

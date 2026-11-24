@@ -1,5 +1,6 @@
 #include "DevourFormComponent.h"
 #include "DevourCharacter.h"
+#include "Core/DevourGameInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Components/StaticMeshComponent.h"
@@ -130,7 +131,26 @@ UDevourFormComponent::UDevourFormComponent()
 void UDevourFormComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		UnlockedForms = GI->UnlockedForms;
+	}
 	ApplyCurrentForm();
+}
+
+bool UDevourFormComponent::UnlockForm(EDevourForm Form)
+{
+	if (IsFormUnlocked(Form))
+	{
+		return false;
+	}
+	UnlockedForms.Add(Form);
+	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		GI->UnlockedForms = UnlockedForms;
+	}
+	OnFormUnlocked.Broadcast(Form);
+	return true;
 }
 
 void UDevourFormComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

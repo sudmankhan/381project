@@ -111,7 +111,7 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> AttackMappingContext;
 
-	/** debug keys 0-4, index matches EDevourForm. goes away once forms come from devouring */
+	/** keys 0-4, index matches EDevourForm. only unlocked forms respond */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInputAction>> FormActions;
 
@@ -146,6 +146,32 @@ protected:
 
 	ADevourEnemy* FindDevourTarget() const;
 	void FinishDevour();
+
+	/** share of missing health restored when a wave is cleared */
+	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
+	float WaveHealFraction = 0.08f;
+
+	/** share of missing health restored after devouring an elite */
+	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
+	float DevourHealFraction = 0.30f;
+
+	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0.1, Units = "s"))
+	float HealPulseDuration = 0.9f;
+
+	UPROPERTY(EditAnywhere, Category="Heal")
+	FLinearColor HealPulseColor = FLinearColor(0.1f, 1.0f, 0.3f, 1.0f);
+
+	/** additive, so 1 is a clear green wash and higher blows out toward white */
+	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0))
+	float HealPulseBrightness = 0.8f;
+
+	// overlay that fades the tint in and out. same engine material the ground markers use
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> HealOverlay;
+
+	float HealPulseTimeLeft = 0.0f;
+
+	void TickHealPulse(float DeltaSeconds);
 
 	/** only aberration swings that connect shake the camera */
 	UPROPERTY(EditAnywhere, Category="Aberration|Shake")
@@ -283,6 +309,14 @@ public:
 	/** letting go early cancels */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoDevourStop();
+
+	/** heals a fraction of the missing health and plays the green pulse */
+	UFUNCTION(BlueprintCallable, Category="Heal")
+	void HealMissingFraction(float Fraction);
+
+	/** after every cleared wave */
+	UFUNCTION(BlueprintCallable, Category="Heal")
+	void ApplyWaveHeal() { HealMissingFraction(WaveHealFraction); }
 
 	/** true while the hold is running */
 	UFUNCTION(BlueprintPure, Category="Devour")

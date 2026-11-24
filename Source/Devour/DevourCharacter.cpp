@@ -27,6 +27,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Devour.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/SkeletalMesh.h"
 #include "RetargetComponent.h"
 #include "Retargeter/IKRetargeter.h"
@@ -261,7 +262,7 @@ void ADevourCharacter::EnsureAttackInput()
 	AttackMappingContext->MapKey(DevourAction, EKeys::E);
 	AttackMappingContext->MapKey(DevourAction, EKeys::Gamepad_FaceButton_Left);
 
-	// stand-ins for devouring an elite. order has to match EDevourAberration
+	// debug keys that equip an aberration directly. order has to match EDevourAberration
 	const FKey AberrationKeys[] = { EKeys::B, EKeys::Z, EKeys::X, EKeys::C, EKeys::V };
 	for (const FKey& Key : AberrationKeys)
 	{
@@ -325,12 +326,68 @@ void ADevourCharacter::ToggleStats()
 
 void ADevourCharacter::UpdateDebugTick()
 {
-	SetActorTickEnabled(bShowAttackRange || bShowStats || ShakeTimeLeft > 0.0f);
+	SetActorTickEnabled(bShowAttackRange || bShowStats || ShakeTimeLeft > 0.0f || HealPulseTimeLeft > 0.0f);
+}
+
+void ADevourCharacter::HealMissingFraction(float Fraction)
+{
+	if (!Health || Health->IsDead())
+	{
+		return;
+	}
+	const float Missing = Health->MaxHealth - Health->GetHealth();
+	if (Missing > 0.0f)
+	{
+		Health->Heal(Missing * Fraction);
+	}
+
+	// pulse plays even at full health so the reward still reads
+	// own additive material, engine ones aren't flagged for skeletal meshes so they never draw as an overlay
+	static UMaterialInterface* PulseBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
+	if (PulseBase && HealPulseDuration > 0.0f)
+	{
+		if (!HealOverlay)
+		{
+			HealOverlay = UMaterialInstanceDynamic::Create(PulseBase, this);
+			HealOverlay->SetVectorParameterValue(TEXT("Color"), HealPulseColor);
+		}
+		HealPulseTimeLeft = HealPulseDuration;
+		UpdateDebugTick();
+	}
+}
+
+void ADevourCharacter::TickHealPulse(float DeltaSeconds)
+{
+	USkeletalMeshComponent* Body = GetVisualMesh();
+	if (!Body || !HealOverlay)
+	{
+		HealPulseTimeLeft = 0.0f;
+		return;
+	}
+
+	HealPulseTimeLeft = FMath::Max(0.0f, HealPulseTimeLeft - DeltaSeconds);
+	if (HealPulseTimeLeft <= 0.0f)
+	{
+		Body->SetOverlayMaterial(nullptr);
+		UpdateDebugTick();
+		return;
+	}
+
+	// sine so it swells and fades once, not a flat tint
+	const float Phase = 1.0f - HealPulseTimeLeft / HealPulseDuration;
+	const float Strength = FMath::Sin(Phase * UE_PI);
+	HealOverlay->SetScalarParameterValue(TEXT("Strength"), Strength * HealPulseBrightness);
+	Body->SetOverlayMaterial(HealOverlay);
 }
 
 void ADevourCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	if (HealPulseTimeLeft > 0.0f)
+	{
+		TickHealPulse(DeltaSeconds);
+	}
 
 	if (ShakeTimeLeft > 0.0f)
 	{
@@ -415,6 +472,7 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Started, this, &ADevourCharacter::DoDevourStart);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Completed, this, &ADevourCharacter::DoDevourStop);
+
 		for (int32 i = 0; i < AberrationEquipActions.Num(); ++i)
 		{
 			EnhancedInputComponent->BindAction(AberrationEquipActions[i], ETriggerEvent::Started, this, &ADevourCharacter::DoEquipAberration, static_cast<EDevourAberration>(i));
@@ -550,7 +608,7 @@ void ADevourCharacter::DoAttack()
 
 void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
 {
-	if (Forms)
+	if (Forms && Forms->IsFormUnlocked(NewForm))
 	{
 		Forms->SetForm(NewForm);
 	}
@@ -631,6 +689,7 @@ void ADevourCharacter::FinishDevour()
 	if (Target && FVector::DistSquared(Target->GetActorLocation(), GetActorLocation()) <= FMath::Square(DevourRange))
 	{
 		Target->Devour(this);
+		HealMissingFraction(DevourHealFraction);
 	}
 	DevourTarget.Reset();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);

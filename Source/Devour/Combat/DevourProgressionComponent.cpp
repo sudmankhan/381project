@@ -106,7 +106,11 @@ void UDevourProgressionComponent::RegisterKill(EDevourForm EnemyClass, bool bEli
 	{
 		if (UDevourHealthComponent* Health = Owner->FindComponentByClass<UDevourHealthComponent>())
 		{
-			Health->AddMaxHealth(MaxHealthPerKill);
+			// past the cap the bonus stops growing
+			if (BonusKillCap <= 0 || TotalKills <= BonusKillCap)
+			{
+				Health->AddMaxHealth(MaxHealthPerKill);
+			}
 		}
 		if (UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>())
 		{

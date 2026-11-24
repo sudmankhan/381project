@@ -165,6 +165,21 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Forms")
 	EDevourForm GetForm() const { return CurrentForm; }
 
+	/** base is always open. the rest come from clearing waves that grant them */
+	/** debug: every form is selectable with keys 0-4. turn off to play with real unlocks */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms")
+	bool bDebugUnlockAllForms = true;
+
+	UFUNCTION(BlueprintPure, Category = "Forms")
+	bool IsFormUnlocked(EDevourForm Form) const { return bDebugUnlockAllForms || Form == EDevourForm::Base || UnlockedForms.Contains(Form); }
+
+	/** true if it was newly unlocked. saved to the game instance so it carries across levels */
+	UFUNCTION(BlueprintCallable, Category = "Forms")
+	bool UnlockForm(EDevourForm Form);
+
+	UPROPERTY(BlueprintAssignable, Category = "Forms")
+	FDevourFormChanged OnFormUnlocked;
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -180,4 +195,6 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> WeaponComponents;
 
 	EDevourForm CurrentForm = EDevourForm::Base;
+
+	TSet<EDevourForm> UnlockedForms;
 };

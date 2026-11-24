@@ -190,6 +190,10 @@ void UDevourWaveComponent::SpawnNextEnemy()
 void UDevourWaveComponent::TrackEnemy(ADevourEnemy* Enemy)
 {
 	ActiveEnemies.Add(Enemy);
+	if (Enemy->GetGrantedForm() != EDevourForm::Base)
+	{
+		WaveForms.Add(Enemy->GetGrantedForm());
+	}
 	if (Enemy->RequiresDevourToAdvance())
 	{
 		GateEnemies.Add(Enemy);
@@ -220,6 +224,19 @@ void UDevourWaveComponent::CheckWaveCleared()
 		State = EDevourWaveState::AwaitingDevour;
 		return;
 	}
+	// wave is really over, reward the player
+	if (ADevourCharacter* Player = Cast<ADevourCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
+	{
+		Player->ApplyWaveHeal();
+		if (UDevourFormComponent* PlayerForms = Player->GetForms())
+		{
+			for (const EDevourForm Form : WaveForms)
+			{
+				PlayerForms->UnlockForm(Form);
+			}
+		}
+	}
+	WaveForms.Reset();
 	if (CurrentWave >= GetTotalWaves())
 	{
 		State = EDevourWaveState::Completed;

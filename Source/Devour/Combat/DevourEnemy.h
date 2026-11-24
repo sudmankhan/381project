@@ -126,10 +126,10 @@ protected:
 
 	// elites stack these on top of the class numbers
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
-	float EliteHealthMultiplier = 4.0f;
+	float EliteHealthMultiplier = 3.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
-	float EliteDamageMultiplier = 1.5f;
+	float EliteDamageMultiplier = 1.3f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
 	float EliteSpeedMultiplier = 1.1f;

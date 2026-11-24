@@ -7,11 +7,14 @@
 
 class UTextBlock;
 class UProgressBar;
+class UBorder;
+class UHorizontalBox;
+class UButton;
 class ADevourCharacter;
 class UDevourAberrationComponent;
 class UDevourProgressionComponent;
 
-// bottom strip of all forms, active one lit. built in code, no widget bp needed
+// Native combat HUD: health, forms, and visual aberration progression.
 UCLASS()
 class UDevourFormHUD : public UUserWidget
 {
@@ -27,10 +30,12 @@ public:
 	void InitForProgression(UDevourProgressionComponent* InProgression);
 
 	void InitForDevour(ADevourCharacter* InCharacter);
+	void SetAberrationMenuOpen(bool bOpen);
 
 protected:
 
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 	// cooldown text counts down every frame
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -45,6 +50,9 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTextBlock>> Labels;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UBorder>> FormCards;
+
 	void RefreshAberration();
 
 	UPROPERTY(Transient)
@@ -54,15 +62,40 @@ private:
 	TObjectPtr<UDevourAberrationComponent> Aberrations;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> AberrationLabel;
+	TArray<TObjectPtr<UTextBlock>> AberrationNames;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTextBlock>> AberrationStates;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UBorder>> AberrationCards;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UButton>> AberrationButtons;
+	bool bAberrationMenuOpen = false;
+	void SelectAberration(int32 Index);
+	UFUNCTION() void SelectCleave();
+	UFUNCTION() void SelectFeast();
+	UFUNCTION() void SelectQuake();
+	UFUNCTION() void SelectCarapace();
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProgressBar>> CooldownBars;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProgressBar>> PowerBars;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UHorizontalBox>> RankRows;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> AberrationHint;
+
+	float CooldownPeaks[4] = {};
 
 	void RefreshProgression();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UDevourProgressionComponent> Progression;
 
+	void RefreshHealth();
 	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> ProgressionLabel;
+	TObjectPtr<UProgressBar> HealthBar;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> HealthLabel;
 
 	void RefreshWave();
 	UPROPERTY(Transient)

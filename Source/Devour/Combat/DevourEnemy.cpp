@@ -389,6 +389,7 @@ bool ADevourEnemy::Devour(AActor* Eater)
 	{
 		if (GrantedAberration != EDevourAberration::None)
 		{
+			Aberrations->UnlockAberration(GrantedAberration);
 			Aberrations->Equip(GrantedAberration);
 		}
 	}

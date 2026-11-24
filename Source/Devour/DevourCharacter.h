@@ -125,15 +125,29 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AberrationAction;
 
-	/** debug: B empties the slot, Z/X/C/V equip cleave/feast/quake/carapace. index matches EDevourAberration */
+	/** B empties the slot; Z/X/C/V select learned powers. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInputAction>> AberrationEquipActions;
 
 	void DoEquipAberration(EDevourAberration Aberration);
 
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> AberrationMenuAction;
+	void ToggleAberrationMenu();
+	bool bAberrationMenuOpen = false;
+
+public:
+	void SetAberrationMenuOpen(bool bOpen);
+	class ADevourLevelExit* FindLevelExit() const;
+
+protected:
+
 	/** hold to eat a nearby elite corpse */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> DevourAction;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> InteractAction;
+	void DoInteract();
 
 	UPROPERTY(EditAnywhere, Category="Devour", meta = (ClampMin = 0, Units = "cm"))
 	float DevourRange = 200.0f;

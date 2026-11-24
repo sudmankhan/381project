@@ -21,6 +21,7 @@
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "UI/DevourFormHUD.h"
+#include "Core/DevourLevelExit.h"
 #include "Blueprint/UserWidget.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
@@ -262,7 +263,16 @@ void ADevourCharacter::EnsureAttackInput()
 	AttackMappingContext->MapKey(DevourAction, EKeys::E);
 	AttackMappingContext->MapKey(DevourAction, EKeys::Gamepad_FaceButton_Left);
 
-	// debug keys that equip an aberration directly. order has to match EDevourAberration
+	InteractAction = NewObject<UInputAction>(this, TEXT("DevourInteractAction"));
+	InteractAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(InteractAction, EKeys::F);
+	AttackMappingContext->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Right);
+
+	AberrationMenuAction = NewObject<UInputAction>(this);
+	AberrationMenuAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(AberrationMenuAction, EKeys::Tab);
+
+	// Selection keys use the same unlock checks as the HUD.
 	const FKey AberrationKeys[] = { EKeys::B, EKeys::Z, EKeys::X, EKeys::C, EKeys::V };
 	for (const FKey& Key : AberrationKeys)
 	{
@@ -442,6 +452,7 @@ void ADevourCharacter::Tick(float DeltaSeconds)
 
 void ADevourCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	SetAberrationMenuOpen(false);
 	// level reload mid freeze would leave the world slowed
 	EndHitStop();
 
@@ -470,8 +481,10 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
 		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
+		EnhancedInputComponent->BindAction(AberrationMenuAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAberrationMenu);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Started, this, &ADevourCharacter::DoDevourStart);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Completed, this, &ADevourCharacter::DoDevourStop);
+		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &ADevourCharacter::DoInteract);
 
 		for (int32 i = 0; i < AberrationEquipActions.Num(); ++i)
 		{
@@ -593,7 +606,7 @@ void ADevourCharacter::HandleAttackStarted()
 
 void ADevourCharacter::DoAttack()
 {
-	if (!Melee || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
+	if (bAberrationMenuOpen || !Melee || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
 	{
 		return;
 	}
@@ -616,7 +629,7 @@ void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
 
 void ADevourCharacter::DoAberration()
 {
-	if (Aberrations)
+	if (Aberrations && !bAberrationMenuOpen)
 	{
 		Aberrations->TryActivate();
 	}
@@ -640,7 +653,7 @@ ADevourEnemy* ADevourCharacter::FindDevourTarget() const
 
 void ADevourCharacter::DoDevourStart()
 {
-	if ((Health && Health->IsDead()) || (Melee && Melee->IsAttacking()) || (Aberrations && Aberrations->IsChanneling()))
+	if (bAberrationMenuOpen || (Health && Health->IsDead()) || (Melee && Melee->IsAttacking()) || (Aberrations && Aberrations->IsChanneling()))
 	{
 		return;
 	}
@@ -695,16 +708,66 @@ void ADevourCharacter::FinishDevour()
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
 
+ADevourLevelExit* ADevourCharacter::FindLevelExit() const
+{
+	ADevourLevelExit* Nearest = nullptr;
+	float Distance = TNumericLimits<float>::Max();
+	for (TActorIterator<ADevourLevelExit> It(GetWorld()); It; ++It)
+	{
+		const float Candidate = FVector::DistSquared(GetActorLocation(), It->GetActorLocation());
+		if (Candidate < Distance && It->IsInRange(this)) { Nearest = *It; Distance = Candidate; }
+	}
+	return Nearest;
+}
+
+void ADevourCharacter::DoInteract()
+{
+	if (bAberrationMenuOpen) return;
+	if (ADevourLevelExit* Exit = FindLevelExit()) Exit->TryInteract(this);
+}
+
 void ADevourCharacter::DoEquipAberration(EDevourAberration Aberration)
 {
 	if (Aberrations)
 	{
 		Aberrations->Equip(Aberration);
+		if (Aberrations->GetEquipped() == Aberration) SetAberrationMenuOpen(false);
+	}
+}
+
+void ADevourCharacter::ToggleAberrationMenu()
+{
+	SetAberrationMenuOpen(!bAberrationMenuOpen);
+}
+
+void ADevourCharacter::SetAberrationMenuOpen(bool bOpen)
+{
+	if (bOpen == bAberrationMenuOpen || (bOpen && Health && Health->IsDead())) return;
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController()) return;
+	bAberrationMenuOpen = bOpen;
+	PC->bShowMouseCursor = bOpen;
+	PC->SetIgnoreLookInput(bOpen);
+	if (FormHUD) FormHUD->SetAberrationMenuOpen(bOpen);
+	if (bOpen)
+	{
+		FInputModeGameAndUI Mode;
+		if (FormHUD) Mode.SetWidgetToFocus(FormHUD->TakeWidget());
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PC->SetInputMode(Mode);
+	}
+	else
+	{
+		FInputModeGameOnly Mode;
+		Mode.SetConsumeCaptureMouseDown(false);
+		PC->SetInputMode(Mode);
 	}
 }
 
 void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
+	SetAberrationMenuOpen(false);
 	// dying mid devour shouldn't pop movement back on
 	GetWorldTimerManager().ClearTimer(DevourTimer);
 	DevourTarget.Reset();

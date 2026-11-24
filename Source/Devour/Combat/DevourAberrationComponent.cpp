@@ -3,6 +3,7 @@
 #include "DevourMeleeComponent.h"
 #include "DevourProgressionComponent.h"
 #include "DevourGroundMarker.h"
+#include "Core/DevourGameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
@@ -46,6 +47,15 @@ void UDevourAberrationComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		for (const EDevourAberration Power : GI->UnlockedAberrations)
+		{
+			if (Aberrations.Contains(Power)) UnlockedAberrations.Add(Power);
+		}
+		if (IsAberrationUnlocked(GI->EquippedAberration)) Equipped = GI->EquippedAberration;
+	}
+
 	if (const AActor* Owner = GetOwner())
 	{
 		if (UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>())
@@ -66,9 +76,25 @@ float UDevourAberrationComponent::GetCooldownRemaining(EDevourAberration Aberrat
 	return FMath::Max(0.0f, static_cast<float>(*Ready - World->GetTimeSeconds()));
 }
 
+bool UDevourAberrationComponent::IsAberrationUnlocked(EDevourAberration Aberration) const
+{
+	return Aberration == EDevourAberration::None || (Aberrations.Contains(Aberration) && UnlockedAberrations.Contains(Aberration));
+}
+
+bool UDevourAberrationComponent::UnlockAberration(EDevourAberration Aberration)
+{
+	if (!Aberrations.Contains(Aberration) || UnlockedAberrations.Contains(Aberration)) return false;
+	UnlockedAberrations.Add(Aberration);
+	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		GI->UnlockedAberrations.Add(Aberration);
+	}
+	return true;
+}
+
 void UDevourAberrationComponent::Equip(EDevourAberration Aberration)
 {
-	if (Aberration != EDevourAberration::None && !Aberrations.Contains(Aberration))
+	if (!IsAberrationUnlocked(Aberration))
 	{
 		return;
 	}
@@ -76,6 +102,10 @@ void UDevourAberrationComponent::Equip(EDevourAberration Aberration)
 	if (Aberration != Equipped)
 	{
 		Equipped = Aberration;
+		if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+		{
+			GI->EquippedAberration = Equipped;
+		}
 		OnEquipped.Broadcast(Equipped);
 	}
 }
@@ -84,7 +114,7 @@ bool UDevourAberrationComponent::TryActivate()
 {
 	AActor* Owner = GetOwner();
 	UWorld* World = GetWorld();
-	if (!Owner || !World || bActive)
+	if (!Owner || !World || bActive || bChanneling || !IsAberrationUnlocked(Equipped))
 	{
 		return false;
 	}

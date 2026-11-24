@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/GameInstance.h"
 #include "Combat/DevourFormComponent.h"
+#include "Combat/DevourAberrationComponent.h"
 #include "DevourGameInstance.generated.h"
 
 class UWorld;
@@ -48,6 +49,13 @@ public:
 
 	/** forms opened by clearing waves, written by the player's form component */
 	TSet<EDevourForm> UnlockedForms;
+
+	/** Learned powers remain available throughout the run, including level travel. */
+	UPROPERTY(BlueprintReadOnly, Category = "Progression")
+	TSet<EDevourAberration> UnlockedAberrations;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Progression")
+	EDevourAberration EquippedAberration = EDevourAberration::None;
 
 	/** every kill, any class. drives the flat hp and damage bonus */
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")

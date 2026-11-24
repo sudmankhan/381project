@@ -218,7 +218,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Aberrations")
 	bool TryActivate();
 
-	/** None empties the slot. an effect already running finishes on its own */
+	UFUNCTION(BlueprintCallable, Category = "Aberrations")
+	bool UnlockAberration(EDevourAberration Aberration);
+
+	UFUNCTION(BlueprintPure, Category = "Aberrations")
+	bool IsAberrationUnlocked(EDevourAberration Aberration) const;
+
+	/** Only learned powers can be equipped. Switching never resets a cooldown or active effect. */
 	UFUNCTION(BlueprintCallable, Category = "Aberrations")
 	void Equip(EDevourAberration Aberration);
 
@@ -230,6 +236,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Aberrations")
 	bool IsAberrationActive() const { return bActive; }
+
+	UFUNCTION(BlueprintPure, Category = "Aberrations")
+	EDevourAberration GetActiveAberration() const { return bActive ? ActiveAberration : EDevourAberration::None; }
 
 	/** true while quake is winding up, owner can't act */
 	UFUNCTION(BlueprintPure, Category = "Aberrations")
@@ -283,6 +292,9 @@ private:
 	float QuakeSavedSpeed = 0.0f;
 
 	EDevourAberration Equipped = EDevourAberration::None;
+
+	UPROPERTY(Transient)
+	TSet<EDevourAberration> UnlockedAberrations;
 
 	// world time each aberration is ready again
 	TMap<EDevourAberration, double> ReadyTime;

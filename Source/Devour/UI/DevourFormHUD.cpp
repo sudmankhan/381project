@@ -6,7 +6,17 @@
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/ProgressBar.h"
+#include "Components/Border.h"
+#include "Components/Button.h"
+#include "Components/ButtonSlot.h"
+#include "Components/SizeBox.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Brushes/SlateColorBrush.h"
 #include "DevourCharacter.h"
+#include "Core/DevourLevelExit.h"
 #include "Combat/DevourHealthComponent.h"
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourWaveComponent.h"
@@ -14,119 +24,182 @@
 #include "GameFramework/GameModeBase.h"
 #include "Engine/World.h"
 
+
 namespace
 {
-	// has to match EDevourForm
 	constexpr int32 NumForms = 5;
+	constexpr int32 NumPowers = 4;
+	const FLinearColor PanelColor(0.025f, 0.021f, 0.020f, 0.94f);
+	const FLinearColor MutedColor(0.52f, 0.50f, 0.46f);
+	const FLinearColor TextColor(0.91f, 0.87f, 0.76f);
+	const FLinearColor PowerColors[] = {
+		FLinearColor(0.85f, 0.36f, 0.18f), FLinearColor(0.48f, 0.73f, 0.32f),
+		FLinearColor(0.72f, 0.49f, 0.22f), FLinearColor(0.36f, 0.61f, 0.77f)
+	};
+	const TCHAR* PowerNames[] = { TEXT("Cleave"), TEXT("Feast"), TEXT("Quake"), TEXT("Carapace") };
+	const TCHAR* PowerKeys[] = { TEXT("Z"), TEXT("X"), TEXT("C"), TEXT("V") };
+	const TCHAR* PowerDescriptions[] = { TEXT("Wide slashes"), TEXT("Dash / speed / lifesteal"), TEXT("Heavy ground slam"), TEXT("Parry / empowered strike") };
+	const EDevourForm PowerForms[] = { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark };
+
+	UTextBlock* Text(UWidgetTree* Tree, FName Name, const FString& Value, int32 Size, FLinearColor Color = TextColor)
+	{
+		UTextBlock* Label = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
+		Label->SetText(FText::FromString(Value));
+		FSlateFontInfo Font = Label->GetFont();
+		Font.Size = Size;
+		Label->SetFont(Font);
+		Label->SetColorAndOpacity(FSlateColor(Color));
+		return Label;
+	}
+
+	UBorder* Panel(UWidgetTree* Tree, FName Name, FLinearColor Color, FMargin Padding)
+	{
+		UBorder* Border = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), Name);
+		Border->SetBrush(FSlateColorBrush(FLinearColor::White));
+		Border->SetBrushColor(Color);
+		Border->SetPadding(Padding);
+		return Border;
+	}
+
+	USizeBox* Sized(UWidgetTree* Tree, UWidget* Child, float Width, float Height)
+	{
+		USizeBox* Box = Tree->ConstructWidget<USizeBox>();
+		if (Width > 0) Box->SetWidthOverride(Width);
+		if (Height > 0) Box->SetHeightOverride(Height);
+		Box->AddChild(Child);
+		return Box;
+	}
+
+	UProgressBar* Meter(UWidgetTree* Tree, FName Name, FLinearColor Color)
+	{
+		UProgressBar* Bar = Tree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), Name);
+		Bar->SetWidgetStyle(FProgressBarStyle()
+			.SetBackgroundImage(FSlateColorBrush(FLinearColor(0.09f, 0.075f, 0.065f)))
+			.SetFillImage(FSlateColorBrush(FLinearColor::White)));
+		Bar->SetFillColorAndOpacity(Color);
+		Bar->SetPercent(0.0f);
+		return Bar;
+	}
+
+	void At(UCanvasPanel* Root, UWidget* Widget, FVector2D Anchor, FVector2D Alignment, FVector2D Position)
+	{
+		UCanvasPanelSlot* Slot = Root->AddChildToCanvas(Widget);
+		Slot->SetAnchors(FAnchors(Anchor.X, Anchor.Y));
+		Slot->SetAlignment(Alignment);
+		Slot->SetPosition(Position);
+		Slot->SetAutoSize(true);
+	}
 }
 
 TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
+		SetIsFocusable(true);
 		UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
+		Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		WidgetTree->RootWidget = Root;
 
-		WaveLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("WaveLabel"));
-		FSlateFontInfo WaveFont = WaveLabel->GetFont();
-		WaveFont.Size = 26;
-		WaveLabel->SetFont(WaveFont);
-		WaveLabel->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.4f)));
-		if (UCanvasPanelSlot* WaveSlot = Root->AddChildToCanvas(WaveLabel))
-		{
-			WaveSlot->SetAnchors(FAnchors(0.5f, 0.0f));
-			WaveSlot->SetAlignment(FVector2D(0.5f, 0.0f));
-			WaveSlot->SetPosition(FVector2D(0.0f, 35.0f));
-			WaveSlot->SetAutoSize(true);
-		}
+		UBorder* Vitals = Panel(WidgetTree, TEXT("VitalsPanel"), PanelColor, FMargin(18, 12));
+		UVerticalBox* HealthColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+		Vitals->SetContent(HealthColumn);
+		UHorizontalBox* HealthTitle = WidgetTree->ConstructWidget<UHorizontalBox>();
+		HealthColumn->AddChildToVerticalBox(HealthTitle);
+		HealthTitle->AddChildToHorizontalBox(Text(WidgetTree, TEXT("VesselTitle"), TEXT("VESSEL"), 14))
+			->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		HealthLabel = Text(WidgetTree, TEXT("HealthLabel"), TEXT("-- / --"), 16);
+		HealthTitle->AddChildToHorizontalBox(HealthLabel);
+		HealthBar = Meter(WidgetTree, TEXT("HealthBar"), FLinearColor(0.65f, 0.075f, 0.055f));
+		HealthColumn->AddChildToVerticalBox(Sized(WidgetTree, HealthBar, 324, 22))->SetPadding(FMargin(0, 10, 0, 2));
+		At(Root, Vitals, FVector2D(0, 0), FVector2D(0, 0), FVector2D(30, 30));
 
-		ProgressionLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ProgressionLabel"));
-		FSlateFontInfo ProgressionFont = ProgressionLabel->GetFont();
-		ProgressionFont.Size = 18;
-		ProgressionLabel->SetFont(ProgressionFont);
-		ProgressionLabel->SetColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.9f, 0.9f)));
-		if (UCanvasPanelSlot* ProgressionSlot = Root->AddChildToCanvas(ProgressionLabel))
-		{
-			ProgressionSlot->SetAnchors(FAnchors(0.0f, 0.0f));
-			ProgressionSlot->SetAlignment(FVector2D(0.0f, 0.0f));
-			ProgressionSlot->SetPosition(FVector2D(30.0f, 30.0f));
-			ProgressionSlot->SetAutoSize(true);
-		}
+		WaveLabel = Text(WidgetTree, TEXT("WaveLabel"), TEXT(""), 20);
+		At(Root, WaveLabel, FVector2D(0.5f, 0), FVector2D(0.5f, 0), FVector2D(0, 34));
 
-		DevourPrompt = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("DevourPrompt"));
-		FSlateFontInfo PromptFont = DevourPrompt->GetFont();
-		PromptFont.Size = 22;
-		DevourPrompt->SetFont(PromptFont);
-		DevourPrompt->SetColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.35f, 0.3f)));
-		DevourPrompt->SetVisibility(ESlateVisibility::Collapsed);
-		if (UCanvasPanelSlot* PromptSlot = Root->AddChildToCanvas(DevourPrompt))
+		UBorder* Powers = Panel(WidgetTree, TEXT("AberrationsPanel"), PanelColor, FMargin(16, 14));
+		UVerticalBox* PowerColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+		Powers->SetContent(PowerColumn);
+		PowerColumn->AddChildToVerticalBox(Text(WidgetTree, TEXT("AberrationsTitle"), TEXT("ABERRATIONS"), 18));
+		AberrationHint = Text(WidgetTree, TEXT("AberrationHint"), TEXT("Devour an elite to equip its power"), 11, MutedColor);
+		PowerColumn->AddChildToVerticalBox(AberrationHint)->SetPadding(FMargin(0, 4, 0, 12));
+		for (int32 Index = 0; Index < NumPowers; ++Index)
 		{
-			PromptSlot->SetAnchors(FAnchors(0.5f, 0.62f));
-			PromptSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			PromptSlot->SetAutoSize(true);
-		}
-
-		DevourBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("DevourBar"));
-		DevourBar->SetFillColorAndOpacity(FLinearColor(0.9f, 0.1f, 0.1f));
-		DevourBar->SetPercent(0.0f);
-		DevourBar->SetVisibility(ESlateVisibility::Collapsed);
-		if (UCanvasPanelSlot* BarSlot = Root->AddChildToCanvas(DevourBar))
-		{
-			BarSlot->SetAnchors(FAnchors(0.5f, 0.62f));
-			BarSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			BarSlot->SetPosition(FVector2D(0.0f, 36.0f));
-			BarSlot->SetSize(FVector2D(280.0f, 14.0f));
-		}
-
-		RankBanner = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("RankBanner"));
-		FSlateFontInfo BannerFont = RankBanner->GetFont();
-		BannerFont.Size = 40;
-		RankBanner->SetFont(BannerFont);
-		RankBanner->SetColorAndOpacity(FSlateColor(FLinearColor(0.5f, 1.0f, 0.55f)));
-		RankBanner->SetVisibility(ESlateVisibility::Collapsed);
-		if (UCanvasPanelSlot* BannerSlot = Root->AddChildToCanvas(RankBanner))
-		{
-			BannerSlot->SetAnchors(FAnchors(0.5f, 0.25f));
-			BannerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-			BannerSlot->SetAutoSize(true);
-		}
-
-		UHorizontalBox* Row =WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("FormRow"));
-		if (UCanvasPanelSlot* RowSlot = Root->AddChildToCanvas(Row))
-		{
-			RowSlot->SetAnchors(FAnchors(0.5f, 1.0f));
-			RowSlot->SetAlignment(FVector2D(0.5f, 1.0f));
-			RowSlot->SetPosition(FVector2D(0.0f, -40.0f));
-			RowSlot->SetAutoSize(true);
-		}
-
-		AberrationLabel = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("AberrationLabel"));
-		FSlateFontInfo AberrationFont = AberrationLabel->GetFont();
-		AberrationFont.Size = 22;
-		AberrationLabel->SetFont(AberrationFont);
-		if (UCanvasPanelSlot* LabelSlot = Root->AddChildToCanvas(AberrationLabel))
-		{
-			LabelSlot->SetAnchors(FAnchors(0.5f, 1.0f));
-			LabelSlot->SetAlignment(FVector2D(0.5f, 1.0f));
-			LabelSlot->SetPosition(FVector2D(0.0f, -95.0f));
-			LabelSlot->SetAutoSize(true);
-		}
-
-		Labels.Reset();
-		for (int32 i = 0; i < NumForms; ++i)
-		{
-			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			FSlateFontInfo Font = Label->GetFont();
-			Font.Size = 26;
-			Label->SetFont(Font);
-			if (UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Label))
+			UBorder* Card = Panel(WidgetTree, *FString::Printf(TEXT("AberrationCard%d"), Index),
+				FLinearColor(0.055f, 0.045f, 0.035f, 1), FMargin(10, 9));
+			AberrationCards.Add(Card);
+			UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), *FString::Printf(TEXT("SelectAberration%d"), Index));
+			const FSlateColorBrush Transparent(FLinearColor::Transparent);
+			Button->SetStyle(FButtonStyle().SetNormal(Transparent).SetHovered(Transparent).SetPressed(Transparent).SetDisabled(Transparent).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0)));
+			UButtonSlot* ButtonSlot = CastChecked<UButtonSlot>(Button->SetContent(Card));
+			ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
+			ButtonSlot->SetVerticalAlignment(VAlign_Fill);
+			ButtonSlot->SetPadding(FMargin(0));
+			AberrationButtons.Add(Button);
+			switch (Index)
 			{
-				LabelSlot->SetPadding(FMargin(16.0f, 0.0f));
+			case 0: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectCleave); break;
+			case 1: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectFeast); break;
+			case 2: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectQuake); break;
+			case 3: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectCarapace); break;
 			}
-			Labels.Add(Label);
+			PowerColumn->AddChildToVerticalBox(Button)->SetPadding(FMargin(0, 0, 0, 8));
+			UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+			Card->SetContent(Column);
+			UTextBlock* Name = Text(WidgetTree, *FString::Printf(TEXT("AberrationName%d"), Index), PowerNames[Index], 19, PowerColors[Index]);
+			AberrationNames.Add(Name);
+			Column->AddChildToVerticalBox(Name);
+			Column->AddChildToVerticalBox(Text(WidgetTree, NAME_None, PowerDescriptions[Index], 12, MutedColor))->SetPadding(FMargin(0, 2, 0, 6));
+			UHorizontalBox* Pips = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), *FString::Printf(TEXT("PowerRank%d"), Index));
+			RankRows.Add(Pips);
+			Column->AddChildToVerticalBox(Pips)->SetPadding(FMargin(0, 0, 0, 5));
+			UProgressBar* Growth = Meter(WidgetTree, *FString::Printf(TEXT("PowerProgress%d"), Index), PowerColors[Index]);
+			PowerBars.Add(Growth);
+			Column->AddChildToVerticalBox(Sized(WidgetTree, Growth, 0, 6));
+			UTextBlock* StateLabel = Text(WidgetTree, *FString::Printf(TEXT("AberrationState%d"), Index), TEXT("Devour matching elite"), 12, MutedColor);
+			AberrationStates.Add(StateLabel);
+			Column->AddChildToVerticalBox(StateLabel)->SetPadding(FMargin(0, 7, 0, 4));
+			UProgressBar* Cooldown = Meter(WidgetTree, *FString::Printf(TEXT("CooldownProgress%d"), Index), PowerColors[Index]);
+			CooldownBars.Add(Cooldown);
+			Column->AddChildToVerticalBox(Sized(WidgetTree, Cooldown, 0, 4));
 		}
-	}
+		UScaleBox* PowerScale = WidgetTree->ConstructWidget<UScaleBox>();
+		PowerScale->SetStretch(EStretch::ScaleToFit);
+		PowerScale->SetStretchDirection(EStretchDirection::DownOnly);
+		CastChecked<UScaleBoxSlot>(PowerScale->SetContent(Sized(WidgetTree, Powers, 286, 0)))->SetHorizontalAlignment(HAlign_Right);
+		UCanvasPanelSlot* PowerSlot = Root->AddChildToCanvas(PowerScale);
+		PowerSlot->SetAnchors(FAnchors(1, 0, 1, 1));
+		PowerSlot->SetAlignment(FVector2D(1, 0));
+		PowerSlot->SetOffsets(FMargin(-30, 110, 286, 120));
 
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("FormRow"));
+		At(Root, Row, FVector2D(.5f, 1), FVector2D(.5f, 1), FVector2D(0, -28));
+		for (int32 Index = 0; Index < NumForms; ++Index)
+		{
+			UBorder* Card = Panel(WidgetTree, *FString::Printf(TEXT("FormCard%d"), Index), PanelColor, FMargin(12, 10));
+			FormCards.Add(Card);
+			UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+			Card->SetContent(Column);
+			Column->AddChildToVerticalBox(Text(WidgetTree, NAME_None, FString::Printf(TEXT("[%d]"), Index), 12, MutedColor));
+			UTextBlock* Label = Text(WidgetTree, *FString::Printf(TEXT("FormName%d"), Index), TEXT(""), 16);
+			Column->AddChildToVerticalBox(Label);
+			Labels.Add(Label);
+			Row->AddChildToHorizontalBox(Sized(WidgetTree, Card, 132, 66))->SetPadding(FMargin(4, 0));
+		}
+
+		DevourPrompt = Text(WidgetTree, TEXT("DevourPrompt"), TEXT(""), 22, FLinearColor(1, .4f, .25f));
+		DevourPrompt->SetVisibility(ESlateVisibility::Collapsed);
+		At(Root, DevourPrompt, FVector2D(.5f, .62f), FVector2D(.5f, .5f), FVector2D::ZeroVector);
+		DevourBar = Meter(WidgetTree, TEXT("DevourBar"), FLinearColor(.9f, .1f, .1f));
+		DevourBar->SetVisibility(ESlateVisibility::Collapsed);
+		At(Root, Sized(WidgetTree, DevourBar, 280, 14), FVector2D(.5f, .62f), FVector2D(.5f, .5f), FVector2D(0, 36));
+		RankBanner = Text(WidgetTree, TEXT("RankBanner"), TEXT(""), 36, FLinearColor(.6f, 1, .6f));
+		RankBanner->SetVisibility(ESlateVisibility::Collapsed);
+		At(Root, RankBanner, FVector2D(.5f, .25f), FVector2D(.5f, .5f), FVector2D::ZeroVector);
+	}
+	Refresh();
+	RefreshHealth();
+	RefreshProgression();
+	RefreshAberration();
 	return Super::RebuildWidget();
 }
 
@@ -135,8 +208,8 @@ void UDevourFormHUD::InitForForms(UDevourFormComponent* InForms)
 	Forms = InForms;
 	if (Forms)
 	{
-		Forms->OnFormChanged.AddDynamic(this, &UDevourFormHUD::HandleFormChanged);
-		Forms->OnFormUnlocked.AddDynamic(this, &UDevourFormHUD::HandleFormChanged);
+		Forms->OnFormChanged.AddUniqueDynamic(this, &UDevourFormHUD::HandleFormChanged);
+		Forms->OnFormUnlocked.AddUniqueDynamic(this, &UDevourFormHUD::HandleFormChanged);
 	}
 	Refresh();
 }
@@ -146,6 +219,38 @@ void UDevourFormHUD::InitForAberrations(UDevourAberrationComponent* InAberration
 	Aberrations = InAberrations;
 	RefreshAberration();
 }
+
+void UDevourFormHUD::SetAberrationMenuOpen(bool bOpen)
+{
+	bAberrationMenuOpen = bOpen;
+	RefreshAberration();
+}
+
+FReply UDevourFormHUD::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
+{
+	if (bAberrationMenuOpen && Event.GetKey() == EKeys::Tab)
+	{
+		if (Devourer) Devourer->SetAberrationMenuOpen(false);
+		SetAberrationMenuOpen(false);
+		return FReply::Handled();
+	}
+	return Super::NativeOnPreviewKeyDown(Geometry, Event);
+}
+
+void UDevourFormHUD::SelectAberration(int32 Index)
+{
+	if (!Aberrations || !bAberrationMenuOpen || Index < 0 || Index >= NumPowers) return;
+	const EDevourAberration Power = UDevourProgressionComponent::AberrationForClass(PowerForms[Index]);
+	if (!Aberrations->IsAberrationUnlocked(Power) || (Devourer && Devourer->GetHealth()->IsDead())) return;
+	Aberrations->Equip(Power);
+	if (Devourer) Devourer->SetAberrationMenuOpen(false);
+	SetAberrationMenuOpen(false);
+}
+
+void UDevourFormHUD::SelectCleave() { SelectAberration(0); }
+void UDevourFormHUD::SelectFeast() { SelectAberration(1); }
+void UDevourFormHUD::SelectQuake() { SelectAberration(2); }
+void UDevourFormHUD::SelectCarapace() { SelectAberration(3); }
 
 void UDevourFormHUD::InitForProgression(UDevourProgressionComponent* InProgression)
 {
@@ -160,11 +265,13 @@ void UDevourFormHUD::InitForProgression(UDevourProgressionComponent* InProgressi
 void UDevourFormHUD::InitForDevour(ADevourCharacter* InCharacter)
 {
 	Devourer = InCharacter;
+	RefreshHealth();
 }
 
 void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	RefreshHealth();
 	RefreshAberration();
 	RefreshWave();
 	RefreshProgression();
@@ -181,6 +288,7 @@ void UDevourFormHUD::RefreshDevour(float DeltaTime)
 
 	if (Devourer->IsDevouring())
 	{
+		DevourPrompt->SetColorAndOpacity(FSlateColor(FLinearColor(1, .4f, .25f)));
 		DevourPrompt->SetText(NSLOCTEXT("DevourHUD", "Devouring", "Devouring..."));
 		DevourPrompt->SetVisibility(ESlateVisibility::HitTestInvisible);
 		DevourBar->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -200,13 +308,17 @@ void UDevourFormHUD::RefreshDevour(float DeltaTime)
 	DevourBar->SetVisibility(ESlateVisibility::Collapsed);
 	if (bCorpseNearby)
 	{
+		DevourPrompt->SetColorAndOpacity(FSlateColor(FLinearColor(1, .4f, .25f)));
 		DevourPrompt->SetText(NSLOCTEXT("DevourHUD", "DevourPrompt", "Hold [E] to devour"));
 		DevourPrompt->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
-	else
+	else if (ADevourLevelExit* Exit = Devourer->FindLevelExit())
 	{
-		DevourPrompt->SetVisibility(ESlateVisibility::Collapsed);
+		DevourPrompt->SetText(Exit->GetInteractionPrompt(Devourer));
+		DevourPrompt->SetColorAndOpacity(FSlateColor(Exit->CanInteract(Devourer) ? TextColor : MutedColor));
+		DevourPrompt->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
+	else DevourPrompt->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UDevourFormHUD::HandleRankUp(EDevourForm EnemyClass, int32 NewRank)
@@ -261,33 +373,50 @@ void UDevourFormHUD::RefreshRankBanner(float DeltaTime)
 	RankBanner->SetRenderOpacity(FMath::Clamp((RankBannerDuration - RankBannerAge) / FadeTime, 0.0f, 1.0f));
 }
 
+
+void UDevourFormHUD::RefreshHealth()
+{
+	if (!HealthBar || !HealthLabel) return;
+	const UDevourHealthComponent* Health = Devourer ? Devourer->GetHealth() : nullptr;
+	HealthBar->SetPercent(Health ? FMath::Clamp(Health->GetHealthFraction(), 0.0f, 1.0f) : 0.0f);
+	HealthLabel->SetText(Health ? FText::FromString(FString::Printf(TEXT("%.0f / %.0f"), Health->GetHealth(), Health->MaxHealth)) : FText::FromString(TEXT("-- / --")));
+	const bool bCritical = Health && !Health->IsDead() && Health->GetHealthFraction() <= 0.25f;
+	HealthBar->SetFillColorAndOpacity(bCritical ? FLinearColor(1, .16f, .07f) : FLinearColor(.65f, .075f, .055f));
+}
+
 void UDevourFormHUD::RefreshProgression()
 {
-	if (!Progression || !ProgressionLabel)
+	for (int32 Index = 0; Index < RankRows.Num(); ++Index)
 	{
-		return;
+		const int32 MaxRank = Progression ? FMath::Max(0, Progression->GetMaxRank()) : 3;
+		const int32 Rank = Progression ? Progression->GetRank(PowerForms[Index]) : 0;
+		UHorizontalBox* Row = RankRows[Index];
+		if (Row->GetChildrenCount() != MaxRank)
+		{
+			Row->ClearChildren();
+			for (int32 Pip = 0; Pip < MaxRank; ++Pip)
+			{
+				UBorder* Mark = Panel(WidgetTree, NAME_None, MutedColor, FMargin(0));
+				Row->AddChildToHorizontalBox(Sized(WidgetTree, Mark, 24, 9))->SetPadding(FMargin(0, 0, 5, 0));
+			}
+		}
+		for (int32 Pip = 0; Pip < MaxRank; ++Pip)
+		{
+			USizeBox* Box = CastChecked<USizeBox>(Row->GetChildAt(Pip));
+			UBorder* Mark = CastChecked<UBorder>(Box->GetChildAt(0));
+			Mark->SetBrushColor(Pip < Rank ? PowerColors[Index] : FLinearColor(.15f, .13f, .11f));
+		}
+		float Fraction = 0.0f;
+		if (Progression)
+		{
+			const int32 Next = Progression->GetNextRankScore(PowerForms[Index]);
+			const int32 Previous = Rank > 0 && Progression->RankScores.IsValidIndex(Rank - 1) ? Progression->RankScores[Rank - 1] : 0;
+			Fraction = Next < 0 ? (MaxRank > 0 ? 1.0f : 0.0f) : FMath::Clamp(
+				static_cast<float>(Progression->GetScore(PowerForms[Index]) - Previous) / FMath::Max(1, Next - Previous), 0.0f, 1.0f);
+		}
+		PowerBars[Index]->SetPercent(Fraction);
+		PowerBars[Index]->SetToolTipText(FText::FromString(FString::Printf(TEXT("Power rank %d of %d. Defeat this family's enemies to grow its Aberration."), Rank, MaxRank)));
 	}
-
-	// temp health readout, sits with the ranks until there's a real bar
-	FString Text;
-	if (Devourer && Devourer->GetHealth())
-	{
-		Text = FString::Printf(TEXT("HP: %.0f / %.0f\n"), Devourer->GetHealth()->GetHealth(), Devourer->GetHealth()->MaxHealth);
-	}
-	Text += FString::Printf(TEXT("Kills: %d   (+%.0f HP, +%.1f dmg)"), Progression->GetTotalKills(), Progression->GetBonusMaxHealth(), Progression->GetBonusDamage());
-
-	// one line per class, named after the aberration it grows
-	const EDevourForm Classes[] = { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark };
-	const UEnum* AberrationEnum = StaticEnum<EDevourAberration>();
-	for (const EDevourForm Class : Classes)
-	{
-		const EDevourAberration Aberration = UDevourProgressionComponent::AberrationForClass(Class);
-		const FString Name = AberrationEnum ? AberrationEnum->GetNameStringByValue(static_cast<int64>(Aberration)) : TEXT("?");
-		const int32 Next = Progression->GetNextRankScore(Class);
-		const FString Progress = Next >= 0 ? FString::Printf(TEXT("%d/%d"), Progression->GetScore(Class), Next) : FString::Printf(TEXT("%d MAX"), Progression->GetScore(Class));
-		Text += FString::Printf(TEXT("\n%s: rank %d/%d   %s"), *Name, Progression->GetRank(Class), Progression->GetMaxRank(), *Progress);
-	}
-	ProgressionLabel->SetText(FText::FromString(Text));
 }
 
 void UDevourFormHUD::RefreshWave()
@@ -317,41 +446,38 @@ void UDevourFormHUD::RefreshWave()
 	WaveLabel->SetText(FText::FromString(Text));
 }
 
+
 void UDevourFormHUD::RefreshAberration()
 {
-	if (!Aberrations || !AberrationLabel)
+	for (int32 Index = 0; Index < AberrationNames.Num(); ++Index)
 	{
-		return;
+		const EDevourAberration Power = UDevourProgressionComponent::AberrationForClass(PowerForms[Index]);
+		const FDevourAberrationData* Data = Aberrations ? Aberrations->Aberrations.Find(Power) : nullptr;
+		const bool bEquipped = Aberrations && Aberrations->GetEquipped() == Power;
+		const bool bUnlocked = Aberrations && Aberrations->IsAberrationUnlocked(Power);
+		const bool bActive = Aberrations && Aberrations->GetActiveAberration() == Power;
+		const bool bChanneling = Aberrations && Power == EDevourAberration::Quake && Aberrations->IsChanneling();
+		const float Remaining = Aberrations ? Aberrations->GetCooldownRemaining(Power) : 0.0f;
+		CooldownPeaks[Index] = Remaining > 0 ? FMath::Max(CooldownPeaks[Index], Remaining) : 0.0f;
+		FString Status = bUnlocked ? FString::Printf(TEXT("[%s] Select"), PowerKeys[Index]) : TEXT("LOCKED - Devour matching elite");
+		if (bChanneling) Status = TEXT("CHANNELING");
+		else if (bActive) Status = TEXT("ACTIVE");
+		else if (Remaining > 0) Status = FString::Printf(TEXT("%sRecovering  %.1fs"), bEquipped ? TEXT("[RMB] ") : TEXT(""), Remaining);
+		else if (bEquipped && Aberrations->IsAberrationActive()) Status = TEXT("Another power is active");
+		else if (bEquipped) Status = TEXT("[RMB] READY");
+		AberrationNames[Index]->SetText(FText::Format(NSLOCTEXT("DevourHUD", "PowerSelectName", "[{0}] {1}"), FText::FromString(PowerKeys[Index]), Data ? Data->DisplayName : FText::FromString(PowerNames[Index])));
+		AberrationNames[Index]->SetColorAndOpacity(FSlateColor(bUnlocked ? PowerColors[Index] : MutedColor));
+		AberrationButtons[Index]->SetIsEnabled(bUnlocked && (!Devourer || !Devourer->GetHealth()->IsDead()));
+		AberrationButtons[Index]->SetVisibility(bAberrationMenuOpen ? ESlateVisibility::Visible : ESlateVisibility::HitTestInvisible);
+		AberrationStates[Index]->SetText(FText::FromString(Status));
+		AberrationStates[Index]->SetColorAndOpacity(FSlateColor(bActive || bChanneling || bEquipped ? PowerColors[Index] : MutedColor));
+		AberrationCards[Index]->SetBrushColor(bEquipped ? FLinearColor(.13f, .105f, .07f, .98f) : FLinearColor(.055f, .045f, .035f, 1));
+		CooldownBars[Index]->SetPercent(Remaining > 0 ? 1.0f - Remaining / FMath::Max(CooldownPeaks[Index], .01f) : (bEquipped ? 1.0f : 0.0f));
 	}
-
-	const FDevourAberrationData* Data = Aberrations->GetEquippedData();
-	if (!Data)
+	if (AberrationHint)
 	{
-		AberrationLabel->SetText(NSLOCTEXT("DevourHUD", "AberrationNone", "[RMB] no aberration"));
-		AberrationLabel->SetColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.5f, 0.7f)));
-		return;
+		AberrationHint->SetText(FText::FromString(bAberrationMenuOpen ? TEXT("Choose a power / [Tab] close") : TEXT("[Tab] choose power / [RMB] use")));
 	}
-
-	const EDevourAberration Equipped = Aberrations->GetEquipped();
-	FText Status;
-	FLinearColor Color = FLinearColor(0.5f, 0.5f, 0.5f, 0.7f);
-	if (Aberrations->IsAberrationActive())
-	{
-		Status = NSLOCTEXT("DevourHUD", "AberrationActive", "active");
-		Color = FLinearColor(1.0f, 0.4f, 0.1f);
-	}
-	else if (const float Remaining = Aberrations->GetCooldownRemaining(Equipped); Remaining > 0.0f)
-	{
-		Status = FText::FromString(FString::Printf(TEXT("%.1fs"), Remaining));
-	}
-	else
-	{
-		Status = NSLOCTEXT("DevourHUD", "AberrationReady", "ready");
-		Color = FLinearColor(0.4f, 1.0f, 0.5f);
-	}
-
-	AberrationLabel->SetText(FText::Format(NSLOCTEXT("DevourHUD", "AberrationLabel", "[RMB] {0}: {1}"), Data->DisplayName, Status));
-	AberrationLabel->SetColorAndOpacity(FSlateColor(Color));
 }
 
 void UDevourFormHUD::HandleFormChanged(EDevourForm NewForm)
@@ -379,15 +505,16 @@ void UDevourFormHUD::Refresh()
 		const FDevourFormData* Data = Forms->Forms.Find(Form);
 		const FText Name = Data ? Data->DisplayName : FText::FromString(TEXT("?"));
 		const bool bActive = (Form == Current);
+		FormCards[i]->SetBrushColor(bActive ? FLinearColor(.22f, .14f, .055f, .98f) : PanelColor);
 
 		if (!Forms->IsFormUnlocked(Form))
 		{
-			Label->SetText(FText::Format(NSLOCTEXT("DevourHUD", "FormLocked", "[{0}] ???"), FText::AsNumber(i)));
+			Label->SetText(NSLOCTEXT("DevourHUD", "FormLockedLabel", "Locked"));
 			Label->SetColorAndOpacity(FSlateColor(FLinearColor(0.3f, 0.3f, 0.3f, 0.5f)));
 			continue;
 		}
 
-		Label->SetText(FText::Format(NSLOCTEXT("DevourHUD", "FormLabel", "[{0}] {1}"), FText::AsNumber(i), Name));
+		Label->SetText(Name);
 		Label->SetColorAndOpacity(FSlateColor(bActive ? FLinearColor(1.0f, 0.85f, 0.1f) : FLinearColor(0.5f, 0.5f, 0.5f, 0.7f)));
 	}
 }

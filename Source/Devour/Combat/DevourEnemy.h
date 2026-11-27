@@ -61,6 +61,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Enemy")
 	bool Devour(AActor* Eater);
 
+	/** player turned the corpse down. removes it with no reward so the wave gate still releases. false if not devourable */
+	bool Skip();
+
 	/** multiplies the enemy's own numbers by its class and tier. runs once, from the wave spawn or begin play */
 	void ApplyClassProfile();
 

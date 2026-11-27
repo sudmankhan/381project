@@ -144,6 +144,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	float GetFlatDamageBonus() const { return FlatDamageBonus; }
 
+	/** scales every hit after the flat bonus, quake included. the skip devour buff uses it */
+	UFUNCTION(BlueprintCallable, Category = "Melee")
+	void SetDamageMultiplier(float Multiplier) { DamageMultiplier = FMath::Max(Multiplier, 0.0f); }
+
+	UFUNCTION(BlueprintPure, Category = "Melee")
+	float GetDamageMultiplier() const { return DamageMultiplier; }
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -181,6 +188,7 @@ private:
 	float AttackSpeedMultiplier = 1.0f;
 	float RangeMultiplier = 1.0f;
 	float FlatDamageBonus = 0.0f;
+	float DamageMultiplier = 1.0f;
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
 	FTimerHandle ComboTransitionTimer;

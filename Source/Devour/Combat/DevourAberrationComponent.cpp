@@ -372,7 +372,7 @@ void UDevourAberrationComponent::ResolveQuake()
 	}
 
 	const UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>();
-	const float Damage = ((Melee ? Melee->Attack.Damage : 25.0f) + (Melee ? Melee->GetFlatDamageBonus() : 0.0f)) * QuakeDamageMult;
+	const float Damage = ((Melee ? Melee->Attack.Damage : 25.0f) + (Melee ? Melee->GetFlatDamageBonus() : 0.0f)) * (Melee ? Melee->GetDamageMultiplier() : 1.0f) * QuakeDamageMult;
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourQuake), false, Owner);
 	TArray<FOverlapResult> Overlaps;

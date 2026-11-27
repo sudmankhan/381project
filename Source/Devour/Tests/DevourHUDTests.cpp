@@ -116,16 +116,14 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	for (int32 Index = 0; Index < 60; ++Index) { ++GFrameCounter; World->Tick(LEVELTICK_All, .1f); }
 	Powers->Equip(EDevourAberration::Carapace);
 	HUD->InitForAberrations(Powers);
-	HUD->SetAberrationMenuOpen(true);
 	TestTrue(TEXT("Expired cooldown becomes ready"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("READY")));
 	UButton* CleaveButton = CastChecked<UButton>(HUD->WidgetTree->FindWidget(TEXT("SelectAberration0")));
 	UButton* FeastButton = CastChecked<UButton>(HUD->WidgetTree->FindWidget(TEXT("SelectAberration1")));
-	TestFalse(TEXT("Locked menu entry is disabled"), CleaveButton->GetIsEnabled());
+	TestFalse(TEXT("Power cards are read only"), CleaveButton->GetIsEnabled() || FeastButton->GetIsEnabled());
 	CleaveButton->OnClicked.Broadcast();
-	TestTrue(TEXT("Menu callback also enforces unlocks"), Powers->GetEquipped() == EDevourAberration::Carapace);
-	TestTrue(TEXT("Learned menu entry is enabled"), FeastButton->GetIsEnabled());
 	FeastButton->OnClicked.Broadcast();
-	TestTrue(TEXT("Click selects a previously learned power"), Powers->GetEquipped() == EDevourAberration::Feast);
+	TestTrue(TEXT("Clicking a card never changes the power"), Powers->GetEquipped() == EDevourAberration::Carapace);
+	TestTrue(TEXT("Learned power is labeled"), Label(TEXT("AberrationState1"))->GetText().ToString() == TEXT("Learned"));
 	// Actual elite devouring adds the reward without removing previous powers.
 	ADevourEnemy* Elite = World->SpawnActor<ADevourEnemy>(FVector(3000, 0, 100), FRotator::ZeroRotator);
 	Elite->ConfigureWaveEnemy(EDevourEnemyTier::Elite, EDevourForm::Executioner, EDevourAberration::Cleave);
@@ -133,6 +131,14 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Elite corpse can be devoured"), Elite->Devour(Player));
 	TestTrue(TEXT("Devouring learns and equips its reward"), Powers->IsAberrationUnlocked(EDevourAberration::Cleave) && Powers->GetEquipped() == EDevourAberration::Cleave);
 	TestTrue(TEXT("Earlier power remains selectable"), Powers->IsAberrationUnlocked(EDevourAberration::Feast));
+	// skipping a corpse buffs damage and leaves the locked power alone
+	ADevourEnemy* Skipped = World->SpawnActor<ADevourEnemy>(Player->GetActorLocation() + FVector(100, 0, 0), FRotator::ZeroRotator);
+	Skipped->ConfigureWaveEnemy(EDevourEnemyTier::Elite, EDevourForm::Beast, EDevourAberration::Feast);
+	UGameplayStatics::ApplyDamage(Skipped, 100000.0f, nullptr, Player, nullptr);
+	TestTrue(TEXT("Skip takes the corpse"), Player->SkipDevour());
+	TestEqual(TEXT("Skip adds one stack"), Player->GetSkipStacks(), 1);
+	TestTrue(TEXT("Skip adds 10 percent damage"), FMath::IsNearlyEqual(Player->GetMelee()->GetDamageMultiplier(), 1.1f));
+	TestTrue(TEXT("Skip keeps the locked power"), Powers->GetEquipped() == EDevourAberration::Cleave);
 	Powers->Equip(EDevourAberration::Feast);
 	ADevourCharacter* RecreatedPlayer = World->SpawnActor<ADevourCharacter>(PlayerClass, FVector(10000, 10000, 1000), FRotator::ZeroRotator);
 	TestTrue(TEXT("New player retains learned powers across level/pawn recreation"), RecreatedPlayer->GetAberrations()->IsAberrationUnlocked(EDevourAberration::Cleave) && RecreatedPlayer->GetAberrations()->IsAberrationUnlocked(EDevourAberration::Carapace));

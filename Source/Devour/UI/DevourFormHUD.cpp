@@ -37,7 +37,6 @@ namespace
 		FLinearColor(0.72f, 0.49f, 0.22f), FLinearColor(0.36f, 0.61f, 0.77f)
 	};
 	const TCHAR* PowerNames[] = { TEXT("Cleave"), TEXT("Feast"), TEXT("Quake"), TEXT("Carapace") };
-	const TCHAR* PowerKeys[] = { TEXT("Z"), TEXT("X"), TEXT("C"), TEXT("V") };
 	const TCHAR* PowerDescriptions[] = { TEXT("Wide slashes"), TEXT("Dash / speed / lifesteal"), TEXT("Heavy ground slam"), TEXT("Parry / empowered strike") };
 	const EDevourForm PowerForms[] = { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark };
 
@@ -135,13 +134,6 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			ButtonSlot->SetVerticalAlignment(VAlign_Fill);
 			ButtonSlot->SetPadding(FMargin(0));
 			AberrationButtons.Add(Button);
-			switch (Index)
-			{
-			case 0: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectCleave); break;
-			case 1: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectFeast); break;
-			case 2: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectQuake); break;
-			case 3: Button->OnClicked.AddDynamic(this, &UDevourFormHUD::SelectCarapace); break;
-			}
 			PowerColumn->AddChildToVerticalBox(Button)->SetPadding(FMargin(0, 0, 0, 8));
 			UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
 			Card->SetContent(Column);
@@ -220,38 +212,6 @@ void UDevourFormHUD::InitForAberrations(UDevourAberrationComponent* InAberration
 	RefreshAberration();
 }
 
-void UDevourFormHUD::SetAberrationMenuOpen(bool bOpen)
-{
-	bAberrationMenuOpen = bOpen;
-	RefreshAberration();
-}
-
-FReply UDevourFormHUD::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
-{
-	if (bAberrationMenuOpen && Event.GetKey() == EKeys::Tab)
-	{
-		if (Devourer) Devourer->SetAberrationMenuOpen(false);
-		SetAberrationMenuOpen(false);
-		return FReply::Handled();
-	}
-	return Super::NativeOnPreviewKeyDown(Geometry, Event);
-}
-
-void UDevourFormHUD::SelectAberration(int32 Index)
-{
-	if (!Aberrations || !bAberrationMenuOpen || Index < 0 || Index >= NumPowers) return;
-	const EDevourAberration Power = UDevourProgressionComponent::AberrationForClass(PowerForms[Index]);
-	if (!Aberrations->IsAberrationUnlocked(Power) || (Devourer && Devourer->GetHealth()->IsDead())) return;
-	Aberrations->Equip(Power);
-	if (Devourer) Devourer->SetAberrationMenuOpen(false);
-	SetAberrationMenuOpen(false);
-}
-
-void UDevourFormHUD::SelectCleave() { SelectAberration(0); }
-void UDevourFormHUD::SelectFeast() { SelectAberration(1); }
-void UDevourFormHUD::SelectQuake() { SelectAberration(2); }
-void UDevourFormHUD::SelectCarapace() { SelectAberration(3); }
-
 void UDevourFormHUD::InitForProgression(UDevourProgressionComponent* InProgression)
 {
 	Progression = InProgression;
@@ -309,7 +269,7 @@ void UDevourFormHUD::RefreshDevour(float DeltaTime)
 	if (bCorpseNearby)
 	{
 		DevourPrompt->SetColorAndOpacity(FSlateColor(FLinearColor(1, .4f, .25f)));
-		DevourPrompt->SetText(NSLOCTEXT("DevourHUD", "DevourPrompt", "Hold [E] to devour"));
+		DevourPrompt->SetText(NSLOCTEXT("DevourHUD", "DevourPrompt", "Hold [E] to devour   |   [F] skip (+10% damage, heal)"));
 		DevourPrompt->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
 	else if (ADevourLevelExit* Exit = Devourer->FindLevelExit())
@@ -434,7 +394,7 @@ void UDevourFormHUD::RefreshWave()
 	{
 	case EDevourWaveState::Completed: Text = TEXT("All waves cleared!"); break;
 	case EDevourWaveState::Defeated: Text = TEXT("Defeated"); break;
-	case EDevourWaveState::AwaitingDevour: Text = TEXT("Devour the elite to continue (hold E)"); break;
+	case EDevourWaveState::AwaitingDevour: Text = TEXT("Devour the elite (hold E) or skip it (F) to continue"); break;
 	case EDevourWaveState::SpawnBlocked: Text = TEXT("Wave paused: enemy spawn locations blocked"); break;
 	case EDevourWaveState::BetweenWaves:
 		Text = FString::Printf(TEXT("Wave %d cleared! Next wave in %.0fs"), Waves->GetCurrentWave(), FMath::CeilToFloat(Waves->GetNextWaveTimeRemaining()));
@@ -442,6 +402,11 @@ void UDevourFormHUD::RefreshWave()
 	default:
 		Text = FString::Printf(TEXT("Wave %d / %d   |   %d enemies remaining"), Waves->GetCurrentWave(), Waves->GetTotalWaves(), Waves->GetEnemiesRemaining());
 		break;
+	}
+	// skip buff rides on the wave line so there's no extra widget to place
+	if (Devourer && Devourer->GetSkipStacks() > 0)
+	{
+		Text += FString::Printf(TEXT("   |   Skip buff +%.0f%% damage"), Devourer->GetSkipDamageBonus() * 100.0f);
 	}
 	WaveLabel->SetText(FText::FromString(Text));
 }
@@ -459,16 +424,17 @@ void UDevourFormHUD::RefreshAberration()
 		const bool bChanneling = Aberrations && Power == EDevourAberration::Quake && Aberrations->IsChanneling();
 		const float Remaining = Aberrations ? Aberrations->GetCooldownRemaining(Power) : 0.0f;
 		CooldownPeaks[Index] = Remaining > 0 ? FMath::Max(CooldownPeaks[Index], Remaining) : 0.0f;
-		FString Status = bUnlocked ? FString::Printf(TEXT("[%s] Select"), PowerKeys[Index]) : TEXT("LOCKED - Devour matching elite");
+		FString Status = bUnlocked ? FString(TEXT("Learned")) : TEXT("LOCKED - Devour matching elite");
 		if (bChanneling) Status = TEXT("CHANNELING");
 		else if (bActive) Status = TEXT("ACTIVE");
 		else if (Remaining > 0) Status = FString::Printf(TEXT("%sRecovering  %.1fs"), bEquipped ? TEXT("[RMB] ") : TEXT(""), Remaining);
 		else if (bEquipped && Aberrations->IsAberrationActive()) Status = TEXT("Another power is active");
 		else if (bEquipped) Status = TEXT("[RMB] READY");
-		AberrationNames[Index]->SetText(FText::Format(NSLOCTEXT("DevourHUD", "PowerSelectName", "[{0}] {1}"), FText::FromString(PowerKeys[Index]), Data ? Data->DisplayName : FText::FromString(PowerNames[Index])));
+		AberrationNames[Index]->SetText(FText::Format(NSLOCTEXT("DevourHUD", "PowerSelectName", "{0}{1}"), FText::GetEmpty(), Data ? Data->DisplayName : FText::FromString(PowerNames[Index])));
 		AberrationNames[Index]->SetColorAndOpacity(FSlateColor(bUnlocked ? PowerColors[Index] : MutedColor));
-		AberrationButtons[Index]->SetIsEnabled(bUnlocked && (!Devourer || !Devourer->GetHealth()->IsDead()));
-		AberrationButtons[Index]->SetVisibility(bAberrationMenuOpen ? ESlateVisibility::Visible : ESlateVisibility::HitTestInvisible);
+		// read only, the cards never take clicks
+		AberrationButtons[Index]->SetIsEnabled(false);
+		AberrationButtons[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
 		AberrationStates[Index]->SetText(FText::FromString(Status));
 		AberrationStates[Index]->SetColorAndOpacity(FSlateColor(bActive || bChanneling || bEquipped ? PowerColors[Index] : MutedColor));
 		AberrationCards[Index]->SetBrushColor(bEquipped ? FLinearColor(.13f, .105f, .07f, .98f) : FLinearColor(.055f, .045f, .035f, 1));
@@ -476,7 +442,7 @@ void UDevourFormHUD::RefreshAberration()
 	}
 	if (AberrationHint)
 	{
-		AberrationHint->SetText(FText::FromString(bAberrationMenuOpen ? TEXT("Choose a power / [Tab] close") : TEXT("[Tab] choose power / [RMB] use")));
+		AberrationHint->SetText(FText::FromString(TEXT("Your last devour sets the power / [RMB] use / [Q] hide HUD")));
 	}
 }
 

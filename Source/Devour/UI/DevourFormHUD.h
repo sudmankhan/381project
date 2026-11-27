@@ -30,12 +30,10 @@ public:
 	void InitForProgression(UDevourProgressionComponent* InProgression);
 
 	void InitForDevour(ADevourCharacter* InCharacter);
-	void SetAberrationMenuOpen(bool bOpen);
 
 protected:
 
 	virtual TSharedRef<SWidget> RebuildWidget() override;
-	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
 
 	// cooldown text counts down every frame
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
@@ -69,12 +67,6 @@ private:
 	TArray<TObjectPtr<UBorder>> AberrationCards;
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UButton>> AberrationButtons;
-	bool bAberrationMenuOpen = false;
-	void SelectAberration(int32 Index);
-	UFUNCTION() void SelectCleave();
-	UFUNCTION() void SelectFeast();
-	UFUNCTION() void SelectQuake();
-	UFUNCTION() void SelectCarapace();
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProgressBar>> CooldownBars;
 	UPROPERTY(Transient)

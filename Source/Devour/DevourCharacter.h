@@ -138,12 +138,11 @@ protected:
 	void DoEquipAberration(EDevourAberration Aberration);
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> AberrationMenuAction;
-	void ToggleAberrationMenu();
-	bool bAberrationMenuOpen = false;
+	TObjectPtr<UInputAction> ToggleHUDAction;
+	/** Q shows or hides the whole hud */
+	void ToggleHUD();
 
 public:
-	void SetAberrationMenuOpen(bool bOpen);
 	class ADevourLevelExit* FindLevelExit() const;
 
 protected:
@@ -166,6 +165,7 @@ protected:
 
 	ADevourEnemy* FindDevourTarget() const;
 	void FinishDevour();
+	int32 SkipStacks = 0;
 
 	/** share of missing health restored when a wave is cleared */
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
@@ -174,6 +174,14 @@ protected:
 	/** share of missing health restored after devouring an elite */
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
 	float DevourHealFraction = 0.30f;
+
+	/** share of missing health restored when an elite corpse is skipped instead of devoured */
+	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
+	float SkipHealFraction = 0.15f;
+
+	/** damage bonus per skipped elite. stacks, and resets on level load because it lives on the pawn */
+	UPROPERTY(EditAnywhere, Category="Devour", meta = (ClampMin = 0))
+	float SkipDamageBonus = 0.10f;
 
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0.1, Units = "s"))
 	float HealPulseDuration = 0.9f;
@@ -349,6 +357,18 @@ public:
 	/** an elite corpse is in reach, for the prompt */
 	UFUNCTION(BlueprintPure, Category="Devour")
 	bool HasDevourTarget() const { return FindDevourTarget() != nullptr; }
+
+	/** how many elites were skipped this level */
+	UFUNCTION(BlueprintPure, Category="Devour")
+	int32 GetSkipStacks() const { return SkipStacks; }
+
+	/** total damage bonus from skips, 0.2 = +20% */
+	UFUNCTION(BlueprintPure, Category="Devour")
+	float GetSkipDamageBonus() const { return SkipStacks * SkipDamageBonus; }
+
+	/** F near an elite corpse: turn it down for a small heal and a stacking damage buff */
+	UFUNCTION(BlueprintCallable, Category="Devour")
+	bool SkipDevour();
 
 public:
 

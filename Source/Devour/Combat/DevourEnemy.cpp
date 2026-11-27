@@ -398,6 +398,18 @@ bool ADevourEnemy::Devour(AActor* Eater)
 	return true;
 }
 
+bool ADevourEnemy::Skip()
+{
+	if (!bDevourable)
+	{
+		return false;
+	}
+	// no aberration touched here, the locked power stays whatever the last devour gave
+	bDevourable = false;
+	Destroy();
+	return true;
+}
+
 void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
 	OnKilled(Killer);

@@ -37,6 +37,13 @@ public:
 	/** single slot, carapace owns it while parrying */
 	FDevourDamageModifier DamageModifier;
 
+	/** i-frames. every hit is ignored while set. separate from the modifier slot so a roll can't fight carapace */
+	UFUNCTION(BlueprintCallable, Category = "Health")
+	void SetInvulnerable(bool bValue) { bInvulnerable = bValue; }
+
+	UFUNCTION(BlueprintPure, Category = "Health")
+	bool IsInvulnerable() const { return bInvulnerable; }
+
 	UFUNCTION(BlueprintPure, Category = "Health")
 	float GetHealth() const { return Health; }
 
@@ -65,4 +72,5 @@ private:
 
 	float Health = 0.0f;
 	bool bIsDead = false;
+	bool bInvulnerable = false;
 };

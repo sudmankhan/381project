@@ -12,6 +12,7 @@
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
+class UAnimMontage;
 class UInputMappingContext;
 class UDevourHealthComponent;
 class UDevourMeleeComponent;
@@ -166,6 +167,36 @@ protected:
 	ADevourEnemy* FindDevourTarget() const;
 	void FinishDevour();
 	int32 SkipStacks = 0;
+
+	/** shift roll. a root motion source so the distance is exact, anim root motion is ignored on the player */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RollAction;
+	void DoRoll();
+	void EndRoll();
+	void EndRollIFrames();
+
+	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "cm"))
+	float RollDistance = 280.0f;
+
+	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0.1, Units = "s"))
+	float RollDuration = 0.45f;
+
+	/** how long into the roll hits are ignored */
+	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "s"))
+	float RollIFrameTime = 0.3f;
+
+	/** measured from the end of the roll */
+	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "s"))
+	float RollCooldown = 0.8f;
+
+	/** optional, stretched to fit RollDuration. nothing plays without one */
+	UPROPERTY(EditAnywhere, Category="Roll")
+	TObjectPtr<UAnimMontage> RollMontage;
+
+	FTimerHandle RollTimer;
+	FTimerHandle RollIFrameTimer;
+	bool bRolling = false;
+	double RollReadyTime = 0.0;
 
 	/** share of missing health restored when a wave is cleared */
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
@@ -369,6 +400,13 @@ public:
 	/** F near an elite corpse: turn it down for a small heal and a stacking damage buff */
 	UFUNCTION(BlueprintCallable, Category="Devour")
 	bool SkipDevour();
+
+	UFUNCTION(BlueprintPure, Category="Roll")
+	bool IsRolling() const { return bRolling; }
+
+	/** 0 when ready */
+	UFUNCTION(BlueprintPure, Category="Roll")
+	float GetRollCooldownRemaining() const;
 
 public:
 

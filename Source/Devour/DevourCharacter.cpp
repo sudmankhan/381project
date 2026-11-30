@@ -7,6 +7,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/RootMotionSource.h"
+#include "Animation/AnimMontage.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
@@ -278,6 +280,11 @@ void ADevourCharacter::EnsureAttackInput()
 	AttackMappingContext->MapKey(InteractAction, EKeys::F);
 	AttackMappingContext->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Right);
 
+	RollAction = NewObject<UInputAction>(this, TEXT("DevourRollAction"));
+	RollAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(RollAction, EKeys::LeftShift);
+	AttackMappingContext->MapKey(RollAction, EKeys::Gamepad_RightShoulder);
+
 	ToggleHUDAction = NewObject<UInputAction>(this);
 	ToggleHUDAction->ValueType = EInputActionValueType::Boolean;
 	AttackMappingContext->MapKey(ToggleHUDAction, EKeys::Q);
@@ -490,6 +497,7 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
 		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
+		EnhancedInputComponent->BindAction(RollAction, ETriggerEvent::Started, this, &ADevourCharacter::DoRoll);
 		EnhancedInputComponent->BindAction(ToggleHUDAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleHUD);
 		EnhancedInputComponent->BindAction(DebugUnlockAllAction, ETriggerEvent::Started, this, &ADevourCharacter::DebugUnlockAll);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Started, this, &ADevourCharacter::DoDevourStart);
@@ -614,9 +622,75 @@ void ADevourCharacter::HandleAttackStarted()
 	}
 }
 
+float ADevourCharacter::GetRollCooldownRemaining() const
+{
+	return FMath::Max(0.0f, static_cast<float>(RollReadyTime - GetWorld()->GetTimeSeconds()));
+}
+
+void ADevourCharacter::DoRoll()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	// swings can't be cancelled yet, so no roll mid attack. ground only, a roll in the air would just be a teleport
+	if (bRolling || (Health && Health->IsDead()) || GetRollCooldownRemaining() > 0.0f || IsDevouring()
+		|| (Melee && Melee->IsAttacking()) || (Aberrations && Aberrations->IsChanneling())
+		|| !Move->IsMovingOnGround())
+	{
+		return;
+	}
+
+	// roll the way you're steering, straight back when standing still
+	FVector Dir = Move->GetLastInputVector().GetSafeNormal2D();
+	if (Dir.IsNearlyZero())
+	{
+		Dir = -GetActorForwardVector().GetSafeNormal2D();
+	}
+	else
+	{
+		SetActorRotation(Dir.Rotation());
+	}
+
+	const FVector Start = GetActorLocation();
+	TSharedPtr<FRootMotionSource_MoveToForce> Dash = MakeShared<FRootMotionSource_MoveToForce>();
+	Dash->InstanceName = TEXT("DevourRoll");
+	Dash->AccumulateMode = ERootMotionAccumulateMode::Override;
+	Dash->Priority = 6;
+	Dash->StartLocation = Start;
+	Dash->TargetLocation = Start + Dir * RollDistance;
+	Dash->Duration = RollDuration;
+	Dash->bRestrictSpeedToExpected = false;
+	Dash->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
+	Dash->FinishVelocityParams.ClampVelocity = 0.0f;
+	Move->ApplyRootMotionSource(Dash);
+
+	bRolling = true;
+	if (Health && RollIFrameTime > 0.0f)
+	{
+		Health->SetInvulnerable(true);
+		GetWorldTimerManager().SetTimer(RollIFrameTimer, this, &ADevourCharacter::EndRollIFrames, RollIFrameTime, false);
+	}
+	GetWorldTimerManager().SetTimer(RollTimer, this, &ADevourCharacter::EndRoll, RollDuration, false);
+
+	// montage length is unscaled, so fit it to the roll by hand
+	if (RollMontage && RollMontage->GetPlayLength() > 0.0f)
+	{
+		PlayAnimMontage(RollMontage, RollMontage->GetPlayLength() / RollDuration);
+	}
+}
+
+void ADevourCharacter::EndRollIFrames()
+{
+	if (Health) Health->SetInvulnerable(false);
+}
+
+void ADevourCharacter::EndRoll()
+{
+	bRolling = false;
+	RollReadyTime = GetWorld()->GetTimeSeconds() + RollCooldown;
+}
+
 void ADevourCharacter::DoAttack()
 {
-	if (!Melee || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
+	if (bRolling || !Melee || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
 	{
 		return;
 	}
@@ -639,7 +713,7 @@ void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
 
 void ADevourCharacter::DoAberration()
 {
-	if (Aberrations)
+	if (Aberrations && !bRolling)
 	{
 		Aberrations->TryActivate();
 	}
@@ -663,7 +737,7 @@ ADevourEnemy* ADevourCharacter::FindDevourTarget() const
 
 void ADevourCharacter::DoDevourStart()
 {
-	if ((Health && Health->IsDead()) || (Melee && Melee->IsAttacking()) || (Aberrations && Aberrations->IsChanneling()))
+	if (bRolling || (Health && Health->IsDead()) || (Melee && Melee->IsAttacking()) || (Aberrations && Aberrations->IsChanneling()))
 	{
 		return;
 	}
@@ -787,6 +861,11 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 {
 	// dying mid devour shouldn't pop movement back on
 	GetWorldTimerManager().ClearTimer(DevourTimer);
+	GetWorldTimerManager().ClearTimer(RollTimer);
+	GetWorldTimerManager().ClearTimer(RollIFrameTimer);
+	bRolling = false;
+	// dead is dead, the flag only matters if something revives the pawn
+	if (Health) Health->SetInvulnerable(false);
 	DevourTarget.Reset();
 
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))

@@ -83,6 +83,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 			"Jump: Space\n"
 			"Attack: Left Mouse / Right Trigger\n"
 			"Aberration: Right Mouse / Left Trigger\n"
+			"Roll: Left Shift (dodges hits briefly, short cooldown)\n"
 			"Devour an elite corpse: Hold E\n"
 			"Show / hide the HUD: Q\n"
 			"Interact (level exit) / skip a corpse: F\n"

@@ -60,9 +60,11 @@ protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 
+	/** virtual so the boss controller can slot its patterns in before the normal chase and swing */
+	virtual void Think();
+
 private:
 
-	void Think();
 	void SetState(EDevourAIState NewState, float Duration = 0.0f);
 
 	// false while the director's attacker cap is full

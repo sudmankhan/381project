@@ -11,6 +11,7 @@ class UBorder;
 class UHorizontalBox;
 class UButton;
 class ADevourCharacter;
+class ADevourBoss;
 class UDevourAberrationComponent;
 class UDevourProgressionComponent;
 
@@ -92,6 +93,18 @@ private:
 	void RefreshWave();
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> WaveLabel;
+
+	// boss bar, only shows while a living boss exists
+	void RefreshBoss(float DeltaTime);
+	UPROPERTY(Transient)
+	TObjectPtr<UBorder> BossPanel;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> BossNameLabel;
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> BossBar;
+	TWeakObjectPtr<ADevourBoss> TrackedBoss;
+	// the boss scan walks every actor of the class, so it runs a couple of times a second
+	float BossScanTimer = 0.0f;
 
 	// devour prompt and hold bar
 	void RefreshDevour(float DeltaTime);

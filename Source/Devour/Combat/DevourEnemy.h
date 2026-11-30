@@ -96,6 +96,9 @@ protected:
 
 	virtual void BeginPlay() override;
 
+	/** for subclasses that skip the class profile and still want no flinch */
+	void SetSuperArmor(bool bValue) { bSuperArmor = bValue; }
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	EDevourEnemyTier Tier = EDevourEnemyTier::Regular;
 

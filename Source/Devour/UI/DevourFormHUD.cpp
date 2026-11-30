@@ -18,6 +18,8 @@
 #include "DevourCharacter.h"
 #include "Core/DevourLevelExit.h"
 #include "Combat/DevourHealthComponent.h"
+#include "Combat/DevourBoss.h"
+#include "EngineUtils.h"
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourWaveComponent.h"
 #include "Combat/DevourProgressionComponent.h"
@@ -114,6 +116,16 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 
 		WaveLabel = Text(WidgetTree, TEXT("WaveLabel"), TEXT(""), 20);
 		At(Root, WaveLabel, FVector2D(0.5f, 0), FVector2D(0.5f, 0), FVector2D(0, 34));
+
+		BossPanel = Panel(WidgetTree, TEXT("BossPanel"), PanelColor, FMargin(18, 10));
+		UVerticalBox* BossColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+		BossPanel->SetContent(BossColumn);
+		BossNameLabel = Text(WidgetTree, TEXT("BossName"), TEXT(""), 18);
+		BossColumn->AddChildToVerticalBox(BossNameLabel);
+		BossBar = Meter(WidgetTree, TEXT("BossBar"), FLinearColor(0.55f, 0.05f, 0.35f));
+		BossColumn->AddChildToVerticalBox(Sized(WidgetTree, BossBar, 560, 18))->SetPadding(FMargin(0, 8, 0, 0));
+		BossPanel->SetVisibility(ESlateVisibility::Collapsed);
+		At(Root, BossPanel, FVector2D(0.5f, 0), FVector2D(0.5f, 0), FVector2D(0, 80));
 
 		UBorder* Powers = Panel(WidgetTree, TEXT("AberrationsPanel"), PanelColor, FMargin(16, 14));
 		UVerticalBox* PowerColumn = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -234,6 +246,7 @@ void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	RefreshHealth();
 	RefreshAberration();
 	RefreshWave();
+	RefreshBoss(InDeltaTime);
 	RefreshProgression();
 	RefreshDevour(InDeltaTime);
 	RefreshRankBanner(InDeltaTime);
@@ -333,6 +346,41 @@ void UDevourFormHUD::RefreshRankBanner(float DeltaTime)
 	RankBanner->SetRenderOpacity(FMath::Clamp((RankBannerDuration - RankBannerAge) / FadeTime, 0.0f, 1.0f));
 }
 
+
+void UDevourFormHUD::RefreshBoss(float DeltaTime)
+{
+	if (!BossPanel || !BossBar || !BossNameLabel) return;
+
+	BossScanTimer -= DeltaTime;
+	if (!TrackedBoss.IsValid() && BossScanTimer <= 0.0f)
+	{
+		BossScanTimer = 0.5f;
+		for (TActorIterator<ADevourBoss> It(GetWorld()); It; ++It)
+		{
+			if (!It->GetHealth()->IsDead())
+			{
+				TrackedBoss = *It;
+				break;
+			}
+		}
+	}
+
+	const ADevourBoss* Boss = TrackedBoss.Get();
+	if (!Boss || Boss->GetHealth()->IsDead())
+	{
+		TrackedBoss.Reset();
+		BossPanel->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	BossPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+	BossBar->SetPercent(FMath::Clamp(Boss->GetHealth()->GetHealthFraction(), 0.0f, 1.0f));
+	// enraged boss gets a hotter bar so the phase change reads
+	BossBar->SetFillColorAndOpacity(Boss->GetPhase() >= 2 ? FLinearColor(0.9f, 0.1f, 0.08f) : FLinearColor(0.55f, 0.05f, 0.35f));
+	BossNameLabel->SetText(Boss->GetPhase() >= 2
+		? FText::Format(NSLOCTEXT("DevourHUD", "BossEnraged", "{0}  -  ENRAGED"), Boss->GetBossName())
+		: Boss->GetBossName());
+}
 
 void UDevourFormHUD::RefreshHealth()
 {

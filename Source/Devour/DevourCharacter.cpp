@@ -286,6 +286,10 @@ void ADevourCharacter::EnsureAttackInput()
 	DebugUnlockAllAction->ValueType = EInputActionValueType::Boolean;
 	AttackMappingContext->MapKey(DebugUnlockAllAction, EKeys::K);
 
+	DebugSpeedAction = NewObject<UInputAction>(this, TEXT("DevourDebugSpeedAction"));
+	DebugSpeedAction->ValueType = EInputActionValueType::Boolean;
+	AttackMappingContext->MapKey(DebugSpeedAction, EKeys::T);
+
 	DevourAction = NewObject<UInputAction>(this, TEXT("DevourDevourAction"));
 	DevourAction->ValueType = EInputActionValueType::Boolean;
 	AttackMappingContext->MapKey(DevourAction, EKeys::E);
@@ -516,6 +520,7 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EnhancedInputComponent->BindAction(RollAction, ETriggerEvent::Started, this, &ADevourCharacter::DoRoll);
 		EnhancedInputComponent->BindAction(ToggleHUDAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleHUD);
 		EnhancedInputComponent->BindAction(DebugUnlockAllAction, ETriggerEvent::Started, this, &ADevourCharacter::DebugUnlockAll);
+		EnhancedInputComponent->BindAction(DebugSpeedAction, ETriggerEvent::Started, this, &ADevourCharacter::DebugToggleSpeed);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Started, this, &ADevourCharacter::DoDevourStart);
 		EnhancedInputComponent->BindAction(DevourAction, ETriggerEvent::Completed, this, &ADevourCharacter::DoDevourStop);
 		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, this, &ADevourCharacter::DoInteract);
@@ -889,6 +894,29 @@ void ADevourCharacter::ToggleHUD()
 	if (!FormHUD) return;
 	// hit test invisible so the hud never eats clicks, same as when it's shown normally
 	FormHUD->SetVisibility(FormHUD->IsVisible() ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+}
+
+void ADevourCharacter::DebugToggleSpeed()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!bDebugSpeed)
+	{
+		// remember the real numbers so turning it off puts them back exactly
+		SavedWalkSpeed = Move->MaxWalkSpeed;
+		SavedAcceleration = Move->MaxAcceleration;
+		Move->MaxWalkSpeed = SavedWalkSpeed * DebugSpeedMultiplier;
+		Move->MaxAcceleration = SavedAcceleration * DebugSpeedMultiplier;
+	}
+	else
+	{
+		Move->MaxWalkSpeed = SavedWalkSpeed;
+		Move->MaxAcceleration = SavedAcceleration;
+	}
+	bDebugSpeed = !bDebugSpeed;
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 2.0f, FColor::Cyan, bDebugSpeed ? TEXT("debug speed ON") : TEXT("debug speed off"));
+	}
 }
 
 void ADevourCharacter::DebugUnlockAll()

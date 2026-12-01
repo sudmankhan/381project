@@ -1,6 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Combat/DevourBoss.h"
+#include "Combat/DevourBossWall.h"
+#include "Engine/StaticMeshActor.h"
 #include "Combat/DevourHealthComponent.h"
 #include "Combat/DevourMeleeComponent.h"
 #include "Core/DevourGameInstance.h"
@@ -102,6 +104,85 @@ bool FDevourBossSummonTest::RunTest(const FString& Parameters)
 		// adds are the boss's, they go when it dies
 		UGameplayStatics::ApplyDamage(Boss, Boss->GetHealth()->MaxHealth * 2.0f, nullptr, nullptr, nullptr);
 		TestEqual(TEXT("Adds die with the boss"), CountAdds(), 0);
+	}
+
+	World->EndPlay(EEndPlayReason::Quit);
+	Instance->Shutdown();
+	World->DestroyWorld(false);
+	GEngine->DestroyWorldContext(World);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourBossPhaseTwoMovesTest, "Devour.Boss.WeakPointsWallsLaser",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDevourBossPhaseTwoMovesTest::RunTest(const FString& Parameters)
+{
+	UDevourGameInstance* Instance = NewObject<UDevourGameInstance>(GEngine);
+	Instance->InitializeStandalone();
+	UWorld* World = Instance->GetWorld();
+	FURL URL;
+	URL.AddOption(TEXT("game=/Script/Engine.GameModeBase"));
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	World->GetWorldSettings()->NotifyBeginPlay();
+
+	auto TickSeconds = [&](float Seconds)
+	{
+		for (float T = 0.0f; T < Seconds; T += 0.05f)
+		{
+			// the manager ignores a second tick in the same frame
+			++GFrameCounter;
+			World->GetTimerManager().Tick(0.05f);
+		}
+	};
+
+	ADevourBoss* Boss = World->SpawnActor<ADevourBoss>(ADevourBoss::StaticClass(), FVector(0, 0, 200), FRotator::ZeroRotator);
+	AStaticMeshActor* Front = World->SpawnActor<AStaticMeshActor>(FVector(500, 0, 200), FRotator::ZeroRotator);
+	AStaticMeshActor* Behind = World->SpawnActor<AStaticMeshActor>(FVector(-500, 0, 200), FRotator::ZeroRotator);
+	if (TestNotNull(TEXT("Boss spawns"), Boss) && TestNotNull(TEXT("Causers spawn"), Front) && TestNotNull(TEXT("Causers spawn"), Behind))
+	{
+		UDevourHealthComponent* Health = Boss->GetHealth();
+
+		// facing +X: a hit from in front is normal, from behind is the soft spot
+		float Before = Health->GetHealth();
+		UGameplayStatics::ApplyDamage(Boss, 20.0f, nullptr, Front, nullptr);
+		const float FrontLoss = Before - Health->GetHealth();
+		Before = Health->GetHealth();
+		UGameplayStatics::ApplyDamage(Boss, 20.0f, nullptr, Behind, nullptr);
+		const float RearLoss = Before - Health->GetHealth();
+		TestTrue(TEXT("Front hit is normal"), FMath::IsNearlyEqual(FrontLoss, 20.0f, 0.01f));
+		TestTrue(TEXT("Rear hit does more"), RearLoss > FrontLoss * 1.5f);
+
+		// an open core boosts hits from the front too
+		Boss->ExposeCore(3.0f);
+		TestTrue(TEXT("Core is exposed"), Boss->IsCoreExposed());
+		Before = Health->GetHealth();
+		UGameplayStatics::ApplyDamage(Boss, 20.0f, nullptr, Front, nullptr);
+		TestTrue(TEXT("Exposed front hit does double"), FMath::IsNearlyEqual(Before - Health->GetHealth(), 40.0f, 0.01f));
+
+		// walls go up after their telegraph and are cleaned up with the boss
+		auto CountWalls = [&]()
+		{
+			int32 Count = 0;
+			for (TActorIterator<ADevourBossWall> It(World); It; ++It)
+			{
+				++Count;
+			}
+			return Count;
+		};
+		TestTrue(TEXT("Walls start"), Boss->ForcePattern(EDevourBossPattern::RaiseWalls));
+		TickSeconds(3.0f);
+		TestFalse(TEXT("Walls move is over"), Boss->IsPatternActive());
+
+		// laser runs its whole sweep, leaves the core open and ends
+		TestTrue(TEXT("Laser starts"), Boss->ForcePattern(EDevourBossPattern::Laser360));
+		TestFalse(TEXT("One pattern at a time"), Boss->ForcePattern(EDevourBossPattern::Laser360));
+		TickSeconds(8.0f);
+		TestFalse(TEXT("Laser is over"), Boss->IsPatternActive());
+
+		UGameplayStatics::ApplyDamage(Boss, Health->MaxHealth * 2.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("No walls left after the boss dies"), CountWalls(), 0);
 	}
 
 	World->EndPlay(EEndPlayReason::Quit);

@@ -134,6 +134,19 @@ protected:
 
 	void DebugUnlockAll();
 
+	/** debug: T toggles 10x run speed (and acceleration so it gets there) */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DebugSpeedAction;
+
+	void DebugToggleSpeed();
+
+	UPROPERTY(EditAnywhere, Category = "Debug", meta = (ClampMin = 1))
+	float DebugSpeedMultiplier = 10.0f;
+
+	bool bDebugSpeed = false;
+	float SavedWalkSpeed = 0.0f;
+	float SavedAcceleration = 0.0f;
+
 	/** B empties the slot; Z/X/C/V select learned powers. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInputAction>> AberrationEquipActions;

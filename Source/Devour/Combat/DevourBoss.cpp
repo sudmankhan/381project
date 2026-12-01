@@ -62,7 +62,22 @@ ADevourBoss::ADevourBoss()
 	Summon.Cooldown = 30.0f;
 	Summon.Weight = 0.7f;
 
-	Patterns = { Combo, Slam, Spin, Leap, Summon };
+	// the two phase two moves, anywhere in the room
+	FDevourBossPattern WallsMove;
+	WallsMove.Type = EDevourBossPattern::RaiseWalls;
+	WallsMove.MinPhase = 2;
+	WallsMove.MaxRange = 6000.0f;
+	WallsMove.Cooldown = 40.0f;
+	WallsMove.Weight = 0.8f;
+
+	FDevourBossPattern Laser;
+	Laser.Type = EDevourBossPattern::Laser360;
+	Laser.MinPhase = 2;
+	Laser.MaxRange = 6000.0f;
+	Laser.Cooldown = 25.0f;
+	Laser.Weight = 1.2f;
+
+	Patterns = { Combo, Slam, Spin, Leap, Summon, WallsMove, Laser };
 	AddClass = ADevourEnemy::StaticClass();
 }
 
@@ -74,6 +89,8 @@ void ADevourBoss::BeginPlay()
 
 	GetHealth()->OnHealthChanged.AddDynamic(this, &ADevourBoss::HandleBossHealth);
 	GetHealth()->OnDeath.AddDynamic(this, &ADevourBoss::HandleBossDeath);
+	// the boss has no guard, so the damage slot is free for the weak points
+	GetHealth()->DamageModifier.BindUObject(this, &ADevourBoss::ModifyBossDamage);
 }
 
 void ADevourBoss::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -81,6 +98,13 @@ void ADevourBoss::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(PatternTimer);
 	GetWorldTimerManager().ClearTimer(SpinTimer);
 	GetWorldTimerManager().ClearTimer(ChargeTimer);
+	GetWorldTimerManager().ClearTimer(LaserTimer);
+	GetWorldTimerManager().ClearTimer(ExposedTimer);
+	ClearWalls();
+	if (AActor* Marker = LaserMarker.Get())
+	{
+		Marker->Destroy();
+	}
 	for (const TWeakObjectPtr<ADevourEnemy>& Add : Adds)
 	{
 		// level exit or quit: don't leave orphan adds behind
@@ -110,6 +134,14 @@ void ADevourBoss::HandleBossDeath(UDevourHealthComponent* HealthComp, AActor* Ki
 	GetWorldTimerManager().ClearTimer(ChargeTimer);
 	GetMesh()->SetOverlayMaterial(nullptr);
 	GetCharacterMovement()->RemoveRootMotionSource(TEXT("DevourBossLeap"));
+	GetWorldTimerManager().ClearTimer(LaserTimer);
+	GetWorldTimerManager().ClearTimer(ExposedTimer);
+	if (AActor* Marker = LaserMarker.Get())
+	{
+		Marker->Destroy();
+	}
+	// the arena opens back up when the boss falls
+	ClearWalls();
 
 	// the adds are the boss's, they go with it
 	for (const TWeakObjectPtr<ADevourEnemy>& Add : Adds)
@@ -235,19 +267,36 @@ bool ADevourBoss::TryStartPattern(float DistanceToTarget)
 
 	const FDevourBossPattern& Chosen = Patterns[Picked];
 	ReadyTime.Add(Chosen.Type, Now + Chosen.Cooldown * CooldownScale());
-	LastPattern = static_cast<int32>(Chosen.Type);
-	bPatternActive = true;
-	OnPatternStarted(Chosen.Type);
+	RunPattern(Chosen.Type);
+	return true;
+}
 
-	switch (Chosen.Type)
+bool ADevourBoss::ForcePattern(EDevourBossPattern Type)
+{
+	if (!GetWorld() || bPatternActive || bDead || GetHealth()->IsDead())
+	{
+		return false;
+	}
+	RunPattern(Type);
+	return true;
+}
+
+void ADevourBoss::RunPattern(EDevourBossPattern Type)
+{
+	LastPattern = static_cast<int32>(Type);
+	bPatternActive = true;
+	OnPatternStarted(Type);
+
+	switch (Type)
 	{
 	case EDevourBossPattern::Combo:      BeginCombo(); break;
 	case EDevourBossPattern::GroundSlam: BeginGroundSlam(); break;
 	case EDevourBossPattern::Spin:       BeginSpin(); break;
 	case EDevourBossPattern::LeapSlam:   BeginLeapSlam(); break;
 	case EDevourBossPattern::SummonAdds: BeginSummon(); break;
+	case EDevourBossPattern::RaiseWalls: BeginWalls(); break;
+	case EDevourBossPattern::Laser360:   BeginLaser(); break;
 	}
-	return true;
 }
 
 void ADevourBoss::FinishPattern()
@@ -281,8 +330,9 @@ void ADevourBoss::BeginCombo()
 		if (!ChargeMaterial)
 		{
 			ChargeMaterial = UMaterialInstanceDynamic::Create(GlowBase, this);
-			ChargeMaterial->SetVectorParameterValue(TEXT("Color"), ChargeColor);
 		}
+		// every glow shares this material, so set the color every time
+		ChargeMaterial->SetVectorParameterValue(TEXT("Color"), ChargeColor);
 		ChargeElapsed = 0.0f;
 		ChargeMaterial->SetScalarParameterValue(TEXT("Strength"), 0.0f);
 		GetMesh()->SetOverlayMaterial(ChargeMaterial);
@@ -392,6 +442,8 @@ void ADevourBoss::SlamHit()
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(FVector(SlamLength * 0.5f, SlamWidth * 0.5f, 200.0f)), Params);
 
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SlamDamage, SlamKnockback, Forward);
+	// the slam leaves it open, that's the reward for dodging it
+	ExposeCore(ExposedTime);
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, SlamRecovery, false);
 }
 

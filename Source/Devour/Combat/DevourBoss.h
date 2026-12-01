@@ -5,6 +5,8 @@
 #include "DevourBoss.generated.h"
 
 class UMaterialInstanceDynamic;
+class ADevourBossWall;
+class ADevourGroundMarker;
 struct FOverlapResult;
 
 UENUM(BlueprintType)
@@ -14,7 +16,9 @@ enum class EDevourBossPattern : uint8
 	GroundSlam,
 	Spin,
 	LeapSlam,
-	SummonAdds
+	SummonAdds,
+	RaiseWalls,
+	Laser360
 };
 
 // one entry of the boss move list. the ai picks from whatever fits the range and phase
@@ -58,6 +62,16 @@ public:
 
 	/** ai asks this while chasing. starts one fitting pattern and returns true, or false if nothing fits right now */
 	bool TryStartPattern(float DistanceToTarget);
+
+	/** starts one move right now, ignoring range and cooldowns. for tests and bp debugging */
+	bool ForcePattern(EDevourBossPattern Type);
+
+	/** the boss's weak spot is open: a short window after a slam or the laser, and always from behind */
+	UFUNCTION(BlueprintPure, Category = "Boss")
+	bool IsCoreExposed() const;
+
+	/** opens the core for this long. everything hits harder while it glows */
+	void ExposeCore(float Duration);
 
 	UFUNCTION(BlueprintPure, Category = "Boss")
 	bool IsPatternActive() const { return bPatternActive; }
@@ -220,7 +234,115 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 0, Units = "s"))
 	float SummonRecovery = 1.0f;
 
+	// weak points: the back is always softer, and the core opens up after the big moves. the bigger bonus wins, they don't stack
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 1))
+	float RearDamageMultiplier = 1.75f;
+
+	/** width in degrees of the soft spot centered straight behind the boss */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 10, ClampMax = 360, Units = "deg"))
+	float RearArc = 120.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 1))
+	float ExposedDamageMultiplier = 2.0f;
+
+	/** how long the core stays open after a slam or the laser */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 0, Units = "s"))
+	float ExposedTime = 3.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point")
+	FLinearColor ExposedColor = FLinearColor(0.1f, 0.8f, 1.0f);
+
+	// walls: slabs around the player that cut up the arena and give cover from the laser
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 1))
+	int32 WallCount = 4;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0, Units = "cm"))
+	float WallLength = 380.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0, Units = "cm"))
+	float WallThickness = 70.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0, Units = "cm"))
+	float WallHeight = 260.0f;
+
+	/** how far from the player the walls go up, min and max */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls")
+	FVector2D WallDistance = FVector2D(350.0f, 550.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0.1, Units = "s"))
+	float WallWindup = 1.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 1, Units = "s"))
+	float WallLifetime = 14.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0, Units = "s"))
+	float WallRecovery = 0.8f;
+
+	// laser: a beam the length of the arena sweeps a full circle. walls block it, rolling through it works
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "cm"))
+	float LaserLength = 1600.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "cm"))
+	float LaserWidth = 130.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.1))
+	float LaserDamage = 0.7f;
+
+	/** the beam sits still and glows for this long before it starts sweeping */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.1, Units = "s"))
+	float LaserWindup = 1.3f;
+
+	/** time for one full circle */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.5, Units = "s"))
+	float LaserDuration = 3.6f;
+
+	/** the same target can't be hit again for this long, so one pass isn't a death sentence */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.1, Units = "s"))
+	float LaserHitInterval = 0.6f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "cm/s"))
+	float LaserKnockback = 400.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "s"))
+	float LaserRecovery = 1.0f;
+
 private:
+
+	float ModifyBossDamage(float Damage, AActor* Causer);
+
+	/** marks a pattern as running and kicks off its first step. the callers check range and cooldowns */
+	void RunPattern(EDevourBossPattern Type);
+
+	void BeginWalls();
+	void SpawnWalls();
+	void ClearWalls();
+
+	void BeginLaser();
+	void StartLaserSweep();
+	void TickLaser();
+	void LaserHit();
+	void EndLaser();
+	void EndExposed();
+
+	/** swaps the glow overlay to this color. one material is shared by every glow */
+	void ShowGlow(const FLinearColor& Color, float Strength);
+
+	struct FWallPlan
+	{
+		FVector Center;
+		float Yaw;
+	};
+	TArray<FWallPlan> WallPlans;
+	TArray<TWeakObjectPtr<ADevourBossWall>> Walls;
+
+	TWeakObjectPtr<ADevourGroundMarker> LaserMarker;
+	TMap<TWeakObjectPtr<AActor>, double> LaserNextHit;
+	float LaserElapsed = 0.0f;
+	float LaserDir = 1.0f;
+	double ExposedUntil = 0.0;
+	FTimerHandle LaserTimer;
+	FTimerHandle ExposedTimer;
+
 
 	void BeginLeapSlam();
 	void LeapJump();

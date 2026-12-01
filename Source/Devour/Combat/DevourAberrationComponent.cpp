@@ -39,8 +39,8 @@ UDevourAberrationComponent::UDevourAberrationComponent()
 	Aberrations.Add(EDevourAberration::Cleave,   MakeAberration(TEXT("Cleave"),   20.f, 5.f));
 	Aberrations.Add(EDevourAberration::Feast,    MakeAberration(TEXT("Feast"),    20.f, 6.f));
 	Aberrations.Add(EDevourAberration::Quake,    MakeAberration(TEXT("Quake"),    20.f, 0.f));
-	// duration is the parry window, has to stay under the cooldown
-	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 6.f, 1.f));
+	// instant knockback wave, no active window
+	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 8.f, 0.f));
 }
 
 void UDevourAberrationComponent::BeginPlay()
@@ -153,7 +153,6 @@ bool UDevourAberrationComponent::TryActivate()
 		Duration += Feast.DurationPerRank * ActiveRank;
 		break;
 	case EDevourAberration::Carapace:
-		Duration += Carapace.WindowPerRank * ActiveRank;
 		Cooldown = FMath::Max(Cooldown - Carapace.CooldownReductionPerRank * ActiveRank, 0.5f);
 		break;
 	default:
@@ -391,14 +390,7 @@ void UDevourAberrationComponent::ResolveQuake()
 		Hit.Add(Target);
 
 		UGameplayStatics::ApplyDamage(Target, Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
-
-		// same rule as melee, the dying get ragdolled not launched
-		const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();
-		if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !(TargetHealth && TargetHealth->IsDead()) && Quake.Knockback > 0.0f)
-		{
-			const FVector Away = (Target->GetActorLocation() - QuakeOrigin).GetSafeNormal2D();
-			TargetCharacter->LaunchCharacter(Away * Quake.Knockback + FVector(0.0f, 0.0f, Quake.Knockback * Quake.KnockbackLift), true, true);
-		}
+		// no knockback, only bulwark pushes things
 	}
 
 	// short red flash of the same footprint so the slam reads even on a whiff
@@ -415,22 +407,55 @@ void UDevourAberrationComponent::ResolveQuake()
 
 void UDevourAberrationComponent::DoCarapace()
 {
-	ReflectMult = Carapace.ReflectMultiplier + Carapace.ReflectPerRank * ActiveRank;
-	if (UDevourHealthComponent* Health = GetOwner()->FindComponentByClass<UDevourHealthComponent>())
-	{
-		Health->DamageModifier.BindUObject(this, &UDevourAberrationComponent::ModifyIncomingDamage);
-	}
-}
-
-float UDevourAberrationComponent::ModifyIncomingDamage(float Damage, AActor* Causer)
-{
-	// parried: nothing lands, and the attacker eats it
+	// instant shockwave around the owner. the player's bulwark form is the only knockback source besides the enemy bulwark
 	AActor* Owner = GetOwner();
-	if (Causer && Causer != Owner)
+	UWorld* World = GetWorld();
+	const float Radius = Carapace.WaveRadius + Carapace.RadiusPerRank * ActiveRank;
+	const float Push = Carapace.Knockback + Carapace.KnockbackPerRank * ActiveRank;
+	const UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>();
+	const float Damage = ((Melee ? Melee->Attack.Damage : 25.0f) + (Melee ? Melee->GetFlatDamageBonus() : 0.0f)) * (Melee ? Melee->GetDamageMultiplier() : 1.0f)
+		* (Carapace.DamageMultiplier + Carapace.DamagePerRank * ActiveRank);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourCarapace), false, Owner);
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, Owner->GetActorLocation(), FQuat::Identity,
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
+
+	TSet<AActor*> Hit;
+	for (const FOverlapResult& Overlap : Overlaps)
 	{
-		UGameplayStatics::ApplyDamage(Causer, Damage * ReflectMult, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+		AActor* Target = Overlap.GetActor();
+		if (!Target || Hit.Contains(Target))
+		{
+			continue;
+		}
+		Hit.Add(Target);
+
+		UGameplayStatics::ApplyDamage(Target, Damage, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+
+		// the dying get ragdolled not launched
+		const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();
+		if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !(TargetHealth && TargetHealth->IsDead()) && Push > 0.0f)
+		{
+			const FVector Away = (Target->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D();
+			TargetCharacter->LaunchCharacter(Away * Push + FVector(0.0f, 0.0f, Push * Carapace.KnockbackLift), true, true);
+		}
 	}
-	return 0.0f;
+
+	// ring on the floor so the wave reads even on a whiff
+	float HalfHeight = 90.0f;
+	if (const ACharacter* Character = Cast<ACharacter>(Owner))
+	{
+		HalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	}
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector Ground = Owner->GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight - 3.0f);
+	if (ADevourGroundMarker* Wave = World->SpawnActor<ADevourGroundMarker>(Ground, FRotator::ZeroRotator, SpawnParams))
+	{
+		Wave->Setup(EDevourMarkerShape::Disc, FVector2D(Radius * 2.0f, 0.0f), FLinearColor(0.3f, 0.6f, 1.0f, 0.5f), FLinearColor(0.3f, 0.6f, 1.0f, 0.0f), 0.4f);
+	}
+	OnCarapaceResolved.Broadcast(Hit.Num());
 }
 
 bool UDevourAberrationComponent::DoCleave()
@@ -445,8 +470,11 @@ bool UDevourAberrationComponent::DoCleave()
 	FDevourMeleeAttack Swing = Melee->Attack;
 	Swing.Damage *= Cleave.DamageMultiplier + Cleave.DamagePerRank * ActiveRank;
 	Swing.Radius *= Cleave.RadiusMultiplier + Cleave.RadiusPerRank * ActiveRank;
-	Swing.KnockbackImpulse *= Cleave.KnockbackMultiplier;
 	Swing.PlayRate *= Cleave.PlayRateMultiplier;
+	// always the wide circle, whatever shape the form's own swing has
+	Swing.Shape = EDevourHitShape::Sphere;
+	Swing.MaxTargets = 0;
+	Swing.KnockbackImpulse = 0.0f;
 
 	// same as a normal swing: hit where the camera points
 	if (const APawn* Pawn = Cast<APawn>(Owner); Pawn && Pawn->GetController())
@@ -460,13 +488,6 @@ bool UDevourAberrationComponent::DoCleave()
 void UDevourAberrationComponent::EndActive()
 {
 	bActive = false;
-	if (const AActor* Owner = GetOwner())
-	{
-		if (UDevourHealthComponent* Health = Owner->FindComponentByClass<UDevourHealthComponent>())
-		{
-			Health->DamageModifier.Unbind();
-		}
-	}
 	ApplyBuffs();
 	OnEnded.Broadcast(ActiveAberration);
 }

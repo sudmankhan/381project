@@ -260,7 +260,7 @@ void ADevourBoss::LaserHit()
 		LaserNextHit.Add(Target, Now + LaserHitInterval);
 		Hits.Add(Overlap);
 	}
-	DamageOverlaps(Hits, GetMelee()->Attack.Damage * LaserDamage, LaserKnockback, FVector::ZeroVector);
+	DamageOverlaps(Hits, GetMelee()->Attack.Damage * LaserDamage);
 }
 
 void ADevourBoss::EndLaser()

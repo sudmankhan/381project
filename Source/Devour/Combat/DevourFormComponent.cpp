@@ -95,14 +95,27 @@ UDevourFormComponent::UDevourFormComponent()
 	BulwarkHitFractions = { 0.21f, 0.15f, 0.27f };
 
 	// placeholder numbers, tune in bp. windup is only the fallback when a montage has no hit notify
+	// only bulwark knocks back, every other form is 0. hit shapes run smallest to largest: beast, bulwark, executioner, mauler
 	//                                  name           dmg  range radius windup recov knock rate montage
-	Forms.Add(EDevourForm::Base,        MakeForm(TEXT("Base"),        10.f, 100.f,  70.f, 0.20f, 0.10f,  300.f, 1.3f, Punch));
-	// extra reach is cleave's job, keep this normal
-	Forms.Add(EDevourForm::Executioner, MakeForm(TEXT("Executioner"), 35.f, 150.f, 100.f, 0.40f, 0.15f,  700.f, 1.0f, Slash));
-	// no lifesteal here, flat lifesteal lives in feast
-	Forms.Add(EDevourForm::Beast,       MakeForm(TEXT("Beast"),       12.f, 100.f,  80.f, 0.10f, 0.05f,  200.f, 2.0f, Claw));
-	Forms.Add(EDevourForm::Mauler,      MakeForm(TEXT("Mauler"),      55.f, 130.f, 130.f, 0.60f, 0.30f, 1100.f, 0.9f, Slam));
-	Forms.Add(EDevourForm::Bulwark,     MakeForm(TEXT("Bulwark"),     18.f,  90.f, 110.f, 0.25f, 0.10f, 1400.f, 1.8f, Shove));
+	Forms.Add(EDevourForm::Base,        MakeForm(TEXT("Base"),        10.f, 100.f,  70.f, 0.20f, 0.10f,    0.f, 1.3f, Punch));
+	// wide short arc, the cleave aberration scales this up
+	Forms.Add(EDevourForm::Executioner, MakeForm(TEXT("Executioner"), 35.f, 120.f,  90.f, 0.40f, 0.15f,    0.f, 1.0f, Slash));
+	// minimal AOE, the nearest one or two. damage up since the shape shrank
+	Forms.Add(EDevourForm::Beast,       MakeForm(TEXT("Beast"),       16.f,  80.f,  45.f, 0.10f, 0.05f,    0.f, 2.0f, Claw));
+	// long narrow strip, quake-like but small. radius is only what the cleave aberration scales from
+	Forms.Add(EDevourForm::Mauler,      MakeForm(TEXT("Mauler"),      55.f, 130.f, 100.f, 0.60f, 0.30f,    0.f, 0.9f, Slam));
+	// thin piercing line that carries on behind the first targets
+	Forms.Add(EDevourForm::Bulwark,     MakeForm(TEXT("Bulwark"),     24.f,  90.f,  90.f, 0.25f, 0.10f,  700.f, 1.8f, Shove));
+
+	// hit shapes are data, tune length / width / cap here or in the bp
+	Forms[EDevourForm::Beast].Attack.MaxTargets = 2;
+	Forms[EDevourForm::Mauler].Attack.Shape = EDevourHitShape::Box;
+	Forms[EDevourForm::Mauler].Attack.BoxLength = 380.0f;
+	Forms[EDevourForm::Mauler].Attack.BoxWidth = 110.0f;
+	Forms[EDevourForm::Bulwark].Attack.Shape = EDevourHitShape::Box;
+	Forms[EDevourForm::Bulwark].Attack.BoxLength = 260.0f;
+	Forms[EDevourForm::Bulwark].Attack.BoxWidth = 70.0f;
+	Forms[EDevourForm::Bulwark].Attack.MaxTargets = 3;
 
 	// weapon offsets are guesses until we see them on the mesh. tweak in the bp details panel
 	const FRotator AlongX(90.0f, 0.0f, 0.0f);
@@ -193,6 +206,11 @@ void UDevourFormComponent::ApplyCurrentForm()
 	if (Melee)
 	{
 		Melee->Attack = Data->Attack;
+		// only bulwark knocks back. enforced here because a Forms map saved in the player bp keeps the old per form numbers
+		if (CurrentForm != EDevourForm::Bulwark)
+		{
+			Melee->Attack.KnockbackImpulse = 0.0f;
+		}
 		const FDevourFormTiming* Timing = FormTimings.Find(CurrentForm);
 		if (Timing)
 		{

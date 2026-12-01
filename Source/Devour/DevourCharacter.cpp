@@ -60,9 +60,9 @@ ADevourCharacter::ADevourCharacter()
 
 	// Note: For faster iteration times these variables, and many more, can be tweaked in the Character Blueprint
 	// instead of recompiling to adjust them
-	GetCharacterMovement()->JumpZVelocity = 500.f;
+	GetCharacterMovement()->JumpZVelocity = 0.f; // no jump in this game
 	GetCharacterMovement()->AirControl = 0.35f;
-	GetCharacterMovement()->MaxWalkSpeed = 500.f;
+	GetCharacterMovement()->MaxWalkSpeed = 450.f;
 	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
@@ -459,10 +459,8 @@ void ADevourCharacter::Tick(float DeltaSeconds)
 
 	if (bShowAttackRange)
 	{
-		// mirrors ResolveHit, keep them in sync
-		const FVector Center = GetActorLocation() + GetActorForwardVector() * A.Range * Melee->GetRangeMultiplier();
-		DrawDebugSphere(GetWorld(), Center, A.Radius, 24, Melee->IsAttacking() ? FColor::Red : FColor::Green, false, 0.0f, 0, 2.0f);
-		DrawDebugLine(GetWorld(), GetActorLocation(), Center, FColor::Green, false, 0.0f, 0, 2.0f);
+		// the form's real hit volume, sphere or box
+		Melee->DrawHitShape(A, Melee->IsAttacking() ? FColor::Red : FColor::Green, 0.0f);
 	}
 
 	if (bShowStats && GEngine)
@@ -536,9 +534,6 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 			EnhancedInputComponent->BindAction(FormActions[i], ETriggerEvent::Started, this, &ADevourCharacter::DoSelectForm, static_cast<EDevourForm>(i));
 		}
 
-		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ADevourCharacter::DoJumpStart);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ADevourCharacter::DoJumpEnd);
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ADevourCharacter::Move);
@@ -607,12 +602,7 @@ void ADevourCharacter::DoLook(float Yaw, float Pitch)
 
 void ADevourCharacter::DoJumpStart()
 {
-	if (bLockMovementWhileAttacking && Melee && Melee->IsAttacking())
-	{
-		return;
-	}
-	// signal the character to jump
-	Jump();
+	// jumping is removed: not bound to any input and JumpZVelocity is 0. kept so blueprint callers still compile
 }
 
 void ADevourCharacter::DoJumpEnd()
@@ -650,13 +640,31 @@ float ADevourCharacter::GetRollCooldownRemaining() const
 
 void ADevourCharacter::DoRoll()
 {
-	UCharacterMovementComponent* Move = GetCharacterMovement();
-	// swings can't be cancelled yet, so no roll mid attack. ground only, a roll in the air would just be a teleport
-	if (bRolling || (Health && Health->IsDead()) || GetRollCooldownRemaining() > 0.0f || IsDevouring()
-		|| (Melee && Melee->IsAttacking()) || (Aberrations && Aberrations->IsChanneling())
-		|| !Move->IsMovingOnGround())
+	if (!TryRollNow())
 	{
-		return;
+		BufferInput(EBufferedInput::Roll);
+	}
+}
+
+bool ADevourCharacter::TryRollNow()
+{
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	// ground only, a roll in the air would just be a teleport
+	if (bRolling || (Health && Health->IsDead()) || GetRollCooldownRemaining() > 0.0f || IsDevouring()
+		|| (Aberrations && Aberrations->IsChanneling()) || !Move->IsMovingOnGround())
+	{
+		return false;
+	}
+
+	// the roll cancels your own swing. checked after everything else so a refused roll never costs you the attack
+	if (Melee && Melee->IsAttacking())
+	{
+		if (!bRollCancelsWindup || (bRollCancelsRecoveryOnly && !Melee->IsInRecovery()))
+		{
+			return false;
+		}
+		// drops the hit timer, recovery timer, queued combo and the montage. a late hit notify is ignored once not attacking
+		Melee->CancelAttack();
 	}
 
 	// roll the way you're steering, straight back when standing still
@@ -720,6 +728,7 @@ void ADevourCharacter::DoRoll()
 	{
 		PlayAnimMontage(Clip, Clip->GetPlayLength() / RollDuration);
 	}
+	return true;
 }
 
 void ADevourCharacter::EndRollIFrames()
@@ -747,9 +756,17 @@ void ADevourCharacter::EndRoll()
 
 void ADevourCharacter::DoAttack()
 {
+	if (!TryAttackNow())
+	{
+		BufferInput(EBufferedInput::Attack);
+	}
+}
+
+bool ADevourCharacter::TryAttackNow()
+{
 	if (bRolling || !Melee || (Health && Health->IsDead()) || GetWorldTimerManager().IsTimerActive(DevourTimer) || (Aberrations && Aberrations->IsChanneling()))
 	{
-		return;
+		return false;
 	}
 
 	if (!Melee->IsAttacking() && bFaceCameraOnAttack && GetController())
@@ -757,23 +774,78 @@ void ADevourCharacter::DoAttack()
 		SetActorRotation(FRotator(0.0f, GetController()->GetControlRotation().Yaw, 0.0f));
 	}
 
-	Melee->TryAttack();
+	return Melee->TryAttack();
 }
 
 void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
 {
-	if (Forms && Forms->IsFormUnlocked(NewForm))
+	// locked or already equipped is a no-op, only a swing in the way is worth buffering
+	if (!Forms || !Forms->IsFormUnlocked(NewForm) || Forms->GetForm() == NewForm)
 	{
-		Forms->SetForm(NewForm);
+		return;
 	}
+	if (!TryFormNow(NewForm))
+	{
+		BufferInput(EBufferedInput::Form, NewForm);
+	}
+}
+
+bool ADevourCharacter::TryFormNow(EDevourForm NewForm)
+{
+	return Forms && Forms->IsFormUnlocked(NewForm) && Forms->SetForm(NewForm);
 }
 
 void ADevourCharacter::DoAberration()
 {
-	if (Aberrations && !bRolling)
+	if (!TryAberrationNow())
 	{
-		Aberrations->TryActivate();
+		BufferInput(EBufferedInput::Aberration);
 	}
+}
+
+bool ADevourCharacter::TryAberrationNow()
+{
+	return Aberrations && !bRolling && Aberrations->TryActivate();
+}
+
+void ADevourCharacter::BufferInput(EBufferedInput Input, EDevourForm Form)
+{
+	if (InputBufferTime <= 0.0f || (Health && Health->IsDead()))
+	{
+		return;
+	}
+	// one slot, the newest press wins
+	BufferedInput = Input;
+	BufferedForm = Form;
+	// real time, so a hit stop freeze can't eat the window
+	BufferExpiresAt = FPlatformTime::Seconds() + InputBufferTime;
+	if (!GetWorldTimerManager().IsTimerActive(InputBufferTimer))
+	{
+		GetWorldTimerManager().SetTimer(InputBufferTimer, this, &ADevourCharacter::PumpInputBuffer, 0.02f, true);
+	}
+}
+
+void ADevourCharacter::PumpInputBuffer()
+{
+	bool bDone = false;
+	switch (BufferedInput)
+	{
+	case EBufferedInput::Attack:     bDone = TryAttackNow(); break;
+	case EBufferedInput::Roll:       bDone = TryRollNow(); break;
+	case EBufferedInput::Aberration: bDone = TryAberrationNow(); break;
+	case EBufferedInput::Form:       bDone = TryFormNow(BufferedForm); break;
+	default:                         bDone = true; break;
+	}
+	if (bDone || FPlatformTime::Seconds() >= BufferExpiresAt)
+	{
+		ClearInputBuffer();
+	}
+}
+
+void ADevourCharacter::ClearInputBuffer()
+{
+	BufferedInput = EBufferedInput::None;
+	GetWorldTimerManager().ClearTimer(InputBufferTimer);
 }
 
 ADevourEnemy* ADevourCharacter::FindDevourTarget() const
@@ -943,6 +1015,7 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 	GetWorldTimerManager().ClearTimer(DevourTimer);
 	GetWorldTimerManager().ClearTimer(RollTimer);
 	GetWorldTimerManager().ClearTimer(RollIFrameTimer);
+	ClearInputBuffer();
 	EndRoll();
 	// dead is dead, the flag only matters if something revives the pawn
 	if (Health) Health->SetInvulnerable(false);

@@ -80,10 +80,9 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		AddCentered(HelpPage, MakeText(FText::FromString(TEXT(
 			"Move: W A S D\n"
 			"Look: Mouse\n"
-			"Jump: Space\n"
 			"Attack: Left Mouse / Right Trigger\n"
 			"Aberration: Right Mouse / Left Trigger\n"
-			"Roll: Left Shift (dodges hits briefly, 5 second cooldown)\n"
+			"Roll: Left Shift (dodges hits briefly, 4 second cooldown)\n"
 			"Devour an elite corpse: Hold E\n"
 			"Show / hide the HUD: Q\n"
 			"Interact (level exit) / skip a corpse: F\n"

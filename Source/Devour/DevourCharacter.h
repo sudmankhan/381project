@@ -190,6 +190,33 @@ protected:
 	void EndRoll();
 	void EndRollIFrames();
 
+	/** a roll drops your own swing. this is the only cancel in the game, enemies are never interrupted */
+	UPROPERTY(EditAnywhere, Category="Roll")
+	bool bRollCancelsWindup = true;
+
+	/** off: the roll only cancels once the hit has landed (recovery frames). on: the whole swing, the hit is dropped if it hasn't landed */
+	UPROPERTY(EditAnywhere, Category="Roll")
+	bool bRollCancelsRecoveryOnly = false;
+
+	// input buffering: an action pressed while busy is kept for a short window and fires the moment it can
+	enum class EBufferedInput : uint8 { None, Attack, Roll, Aberration, Form };
+
+	UPROPERTY(EditAnywhere, Category="Input Buffer", meta = (ClampMin = 0, Units = "s"))
+	float InputBufferTime = 0.25f;
+
+	bool TryAttackNow();
+	bool TryRollNow();
+	bool TryAberrationNow();
+	bool TryFormNow(EDevourForm NewForm);
+	void BufferInput(EBufferedInput Input, EDevourForm Form = EDevourForm::Base);
+	void PumpInputBuffer();
+	void ClearInputBuffer();
+
+	FTimerHandle InputBufferTimer;
+	EBufferedInput BufferedInput = EBufferedInput::None;
+	EDevourForm BufferedForm = EDevourForm::Base;
+	double BufferExpiresAt = 0.0;
+
 	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "cm"))
 	float RollDistance = 280.0f;
 
@@ -202,7 +229,7 @@ protected:
 
 	/** measured from the end of the roll */
 	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "s"))
-	float RollCooldown = 5.0f;
+	float RollCooldown = 4.0f;
 
 	/** optional, stretched to fit RollDuration. nothing plays without one */
 	UPROPERTY(EditAnywhere, Category="Roll")
@@ -301,18 +328,18 @@ protected:
 
 	/** real seconds the game freezes (almost) when a normal swing connects */
 	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0, Units = "s"))
-	float HitStopDuration = 0.04f;
+	float HitStopDuration = 0.03f;
 
 	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0, Units = "s"))
-	float AberrationHitStopDuration = 0.09f;
+	float AberrationHitStopDuration = 0.06f;
 
-	/** getting hit, short so it doesn't feel like lag */
+	/** getting hit. 0 by default: stagger is gone, the flash and numbers carry it and a freeze here would stall the telegraphs around you */
 	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0, Units = "s"))
-	float HurtHitStopDuration = 0.06f;
+	float HurtHitStopDuration = 0.0f;
 
-	/** world speed during the freeze, 0.05 = 5% */
+	/** world speed during the freeze, 0.15 = 15%. a dip rather than a stop, so the slow pace isn't broken up */
 	UPROPERTY(EditAnywhere, Category="Hit Stop", meta = (ClampMin = 0.0001, ClampMax = 1))
-	float HitStopTimeDilation = 0.05f;
+	float HitStopTimeDilation = 0.15f;
 
 	UFUNCTION()
 	void HandleHealthChanged(UDevourHealthComponent* HealthComp, float NewHealth, float Delta);
@@ -451,6 +478,9 @@ public:
 
 	/** same as pressing the roll key, here so tests can drive it */
 	void StartRoll() { DoRoll(); }
+
+	/** buffer state for tests and hud */
+	bool HasBufferedInput() const { return BufferedInput != EBufferedInput::None; }
 
 	/** 0 when ready */
 	UFUNCTION(BlueprintPure, Category="Roll")

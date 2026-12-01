@@ -98,6 +98,7 @@ bool UDevourMeleeComponent::CancelAttack()
 	ResetCombo();
 	bIsAttacking = false;
 	bHitResolved = true;
+	CommittedTarget.Reset();
 
 	if (ActiveAttack.Montage)
 	{
@@ -133,6 +134,8 @@ bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bo
 		ResetCombo();
 	}
 	ActiveAttack = InAttack;
+	CommittedOrigin = Owner->GetActorLocation();
+	CommittedForward = Owner->GetActorForwardVector();
 	bActiveAberration = bAberration;
 	bIsAttacking = true;
 	bHitResolved = false;
@@ -180,6 +183,43 @@ bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bo
 	}
 
 	return true;
+}
+
+bool UDevourMeleeComponent::TryAttackWithTarget(const FDevourMeleeAttack& InAttack, AActor* Target, bool bAberration)
+{
+	// a swing already running keeps its own target
+	if (bIsAttacking)
+	{
+		return false;
+	}
+	CommittedTarget = Target;
+	if (!TryAttackWith(InAttack, bAberration))
+	{
+		CommittedTarget.Reset();
+		return false;
+	}
+	return true;
+}
+
+void UDevourMeleeComponent::DrawHitShape(const FDevourMeleeAttack& InAttack, const FColor& Color, float Duration) const
+{
+#if ENABLE_DRAW_DEBUG
+	const AActor* Owner = GetOwner();
+	if (!Owner || !GetWorld())
+	{
+		return;
+	}
+	const FVector Forward = Owner->GetActorForwardVector();
+	if (InAttack.Shape == EDevourHitShape::Box)
+	{
+		DrawDebugBox(GetWorld(), Owner->GetActorLocation() + Forward * InAttack.BoxLength * RangeMultiplier * 0.5f,
+			FVector(InAttack.BoxLength * RangeMultiplier * 0.5f, InAttack.BoxWidth * 0.5f, 60.0f), Forward.ToOrientationQuat(), Color, false, Duration, 0, 2.0f);
+	}
+	else
+	{
+		DrawDebugSphere(GetWorld(), Owner->GetActorLocation() + Forward * InAttack.Range * RangeMultiplier, InAttack.Radius, 24, Color, false, Duration, 0, 2.0f);
+	}
+#endif
 }
 
 bool UDevourMeleeComponent::HasHitNotify(const UAnimMontage* Montage)
@@ -252,36 +292,79 @@ void UDevourMeleeComponent::ResolveHit()
 
 	if (bOwnerAlive)
 	{
-		const FVector Forward = Owner->GetActorForwardVector();
-		// the cleave swing already carries its own reach, don't stack the buff on it
-		const float Reach = ActiveAttack.Range * (bActiveAberration ? 1.0f : RangeMultiplier);
-		const FVector Center = Owner->GetActorLocation() + Forward * Reach;
+		// committed swings use the pose from when they began, the rest read it now
+		const FVector Origin = ActiveAttack.bCommitAim ? CommittedOrigin : Owner->GetActorLocation();
+		const FVector Forward = ActiveAttack.bCommitAim ? CommittedForward : Owner->GetActorForwardVector();
 
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourMelee), false, Owner);
-		TArray<FOverlapResult> Overlaps;
-		World->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity,
-			FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ActiveAttack.Radius), Params);
-
-		// one actor can show up multiple times (capsule + mesh)
-		TSet<AActor*> Hit;
-		for (const FOverlapResult& Overlap : Overlaps)
+		TArray<AActor*> Targets;
+		FVector Center = Origin;
+		if (ActiveAttack.bUndodgeable)
 		{
-			AActor* Target = Overlap.GetActor();
-			if (!Target || Hit.Contains(Target))
+			// range was checked when the swing began. it lands on that target wherever they ended up
+			if (AActor* Locked = CommittedTarget.Get())
 			{
-				continue;
+				const UDevourHealthComponent* LockedHealth = Locked->FindComponentByClass<UDevourHealthComponent>();
+				if (!LockedHealth || !LockedHealth->IsDead())
+				{
+					Targets.Add(Locked);
+				}
 			}
-			Hit.Add(Target);
+		}
+		else
+		{
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourMelee), false, Owner);
+			TArray<FOverlapResult> Overlaps;
+			if (ActiveAttack.Shape == EDevourHitShape::Box)
+			{
+				const float Length = ActiveAttack.BoxLength * (bActiveAberration ? 1.0f : RangeMultiplier);
+				Center = Origin + Forward * Length * 0.5f;
+				World->OverlapMultiByObjectType(Overlaps, Center, Forward.ToOrientationQuat(), FCollisionObjectQueryParams(ECC_Pawn),
+					FCollisionShape::MakeBox(FVector(Length * 0.5f, ActiveAttack.BoxWidth * 0.5f, 100.0f)), Params);
+			}
+			else
+			{
+				// the cleave swing already carries its own reach, don't stack the buff on it
+				const float Reach = ActiveAttack.Range * (bActiveAberration ? 1.0f : RangeMultiplier);
+				Center = Origin + Forward * Reach;
+				World->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity,
+					FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ActiveAttack.Radius), Params);
+			}
 
+			// one actor can show up multiple times (capsule + mesh)
+			for (const FOverlapResult& Overlap : Overlaps)
+			{
+				if (AActor* Candidate = Overlap.GetActor())
+				{
+					Targets.AddUnique(Candidate);
+				}
+			}
+
+			// nearest first so a capped swing takes the front of the line
+			Targets.Sort([&Origin](const AActor& A, const AActor& B)
+			{
+				return FVector::DistSquared2D(A.GetActorLocation(), Origin) < FVector::DistSquared2D(B.GetActorLocation(), Origin);
+			});
+		}
+
+		const bool bOwnerIsEnemy = Owner->IsA<ADevourEnemy>();
+		int32 HitCount = 0;
+		for (AActor* Target : Targets)
+		{
+			if (ActiveAttack.MaxTargets > 0 && HitCount >= ActiveAttack.MaxTargets)
+			{
+				break;
+			}
 			// enemies don't hurt each other
-			if (Owner->IsA<ADevourEnemy>() && Target->IsA<ADevourEnemy>())
+			if (bOwnerIsEnemy && Target->IsA<ADevourEnemy>())
 			{
 				continue;
 			}
+			++HitCount;
 
-			UGameplayStatics::ApplyDamage(Target, (ActiveAttack.Damage + FlatDamageBonus) * DamageMultiplier, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+			const TSubclassOf<UDamageType> DamageClass = ActiveAttack.bUndodgeable ? TSubclassOf<UDamageType>(UDevourUndodgeableDamage::StaticClass()) : TSubclassOf<UDamageType>(UDamageType::StaticClass());
+			UGameplayStatics::ApplyDamage(Target, (ActiveAttack.Damage + FlatDamageBonus) * DamageMultiplier, Owner->GetInstigatorController(), Owner, DamageClass);
 
-			// don't launch the dying, ragdoll takes over
+			// only bulwark sources carry an impulse. don't launch the dying, ragdoll takes over
 			const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();
 			const bool bTargetDead = TargetHealth && TargetHealth->IsDead();
 			if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !bTargetDead && ActiveAttack.KnockbackImpulse > 0.0f)
@@ -294,16 +377,24 @@ void UDevourMeleeComponent::ResolveHit()
 		}
 
 #if ENABLE_DRAW_DEBUG
-		// aberration swings always show their sphere, in a different color so they're easy to tell apart
-		if (bDebugDraw || bActiveAberration)
+		// aberration swings always show their volume, in a different color so they're easy to tell apart
+		if ((bDebugDraw || bActiveAberration) && !ActiveAttack.bUndodgeable)
 		{
-			const FColor Color = bActiveAberration ? (Hit.Num() > 0 ? FColor::Magenta : FColor::Purple) : (Hit.Num() > 0 ? FColor::Red : FColor::Yellow);
-			DrawDebugSphere(World, Center, ActiveAttack.Radius, 24, Color, false, 0.75f, 0, bActiveAberration ? 3.0f : 1.0f);
+			const FColor Color = bActiveAberration ? (HitCount > 0 ? FColor::Magenta : FColor::Purple) : (HitCount > 0 ? FColor::Red : FColor::Yellow);
+			if (ActiveAttack.Shape == EDevourHitShape::Box)
+			{
+				DrawDebugBox(World, Center, FVector(ActiveAttack.BoxLength * 0.5f, ActiveAttack.BoxWidth * 0.5f, 100.0f), Forward.ToOrientationQuat(), Color, false, 0.75f, 0, bActiveAberration ? 3.0f : 1.0f);
+			}
+			else
+			{
+				DrawDebugSphere(World, Center, ActiveAttack.Radius, 24, Color, false, 0.75f, 0, bActiveAberration ? 3.0f : 1.0f);
+			}
 		}
 #endif
 
-		OnSwingResolved.Broadcast(Hit.Num(), bActiveAberration);
+		OnSwingResolved.Broadcast(HitCount, bActiveAberration);
 	}
+	CommittedTarget.Reset();
 
 	// Successful montage playback already scheduled recovery for the full clip.
 	if (!World->GetTimerManager().IsTimerActive(RecoveryTimer))

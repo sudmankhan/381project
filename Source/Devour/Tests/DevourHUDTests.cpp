@@ -96,7 +96,9 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	Powers->Equip(EDevourAberration::Carapace);
 	HUD->InitForAberrations(Powers);
 	TestTrue(TEXT("Equipped power is ready"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("READY")));
-	TestTrue(TEXT("Parry activation succeeds"), Powers->TryActivate());
+	// carapace is an instant wave now, so give it a short window here to exercise the HUD's active label
+	Powers->Aberrations.FindChecked(EDevourAberration::Carapace).Duration = 1.0f;
+	TestTrue(TEXT("Carapace activation succeeds"), Powers->TryActivate());
 	HUD->InitForAberrations(Powers);
 	TestEqual(TEXT("Active effect is shown"), Label(TEXT("AberrationState3"))->GetText().ToString(), FString(TEXT("ACTIVE")));
 	// Equipping another power must not label it as the effect still running.
@@ -113,7 +115,7 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	HUD->InitForAberrations(Powers);
 	TestTrue(TEXT("Ended effect shows recovery"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("Recovering")));
 	TestTrue(TEXT("Cooldown has a visual fill"), Bar(TEXT("CooldownProgress3"))->GetPercent() > 0 && Bar(TEXT("CooldownProgress3"))->GetPercent() < 1);
-	for (int32 Index = 0; Index < 60; ++Index) { ++GFrameCounter; World->Tick(LEVELTICK_All, .1f); }
+	for (int32 Index = 0; Index < 80; ++Index) { ++GFrameCounter; World->Tick(LEVELTICK_All, .1f); }
 	Powers->Equip(EDevourAberration::Carapace);
 	HUD->InitForAberrations(Powers);
 	TestTrue(TEXT("Expired cooldown becomes ready"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("READY")));

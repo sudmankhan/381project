@@ -25,8 +25,8 @@ namespace
 		P.Radius = 1.3f;
 		P.Windup = 1.5f;
 		P.Recovery = 1.2f;
-		P.Knockback = 1.2f;
-		P.Special = MakeSpecial(1.6f, 1.8f, -1.0f, 1.3f, 1.5f, 6.0f);
+		// the player-style circle reads badly on an enemy, so the aberration is a much bigger sweep, telegraphed and committed
+		P.Special = MakeSpecial(1.6f, 2.8f, -1.0f, 1.5f, 1.0f, 6.0f);
 		return P;
 	}
 
@@ -35,7 +35,7 @@ namespace
 		// glass cannon that closes the gap with a lunge
 		FDevourEnemyClassProfile P;
 		P.Health = 0.7f;
-		P.Damage = 0.7f;
+		P.Damage = 0.9f;
 		P.Speed = 1.35f;
 		P.Windup = 0.6f;
 		P.Recovery = 0.7f;
@@ -46,7 +46,7 @@ namespace
 
 	FDevourEnemyClassProfile MakeMauler()
 	{
-		// doesn't flinch, so the answer is to dodge the slow swing
+		// slow and heavy, the answer is to dodge the slow swing
 		FDevourEnemyClassProfile P;
 		P.Health = 2.0f;
 		P.Damage = 1.5f;
@@ -54,22 +54,21 @@ namespace
 		P.Radius = 1.4f;
 		P.Windup = 1.4f;
 		P.Recovery = 1.3f;
-		P.Knockback = 1.8f;
-		P.bSuperArmor = true;
 		// stomp centered on the enemy
-		P.Special = MakeSpecial(1.8f, 3.0f, 0.0f, 1.6f, 2.0f, 8.0f);
+		P.Special = MakeSpecial(1.8f, 3.0f, 0.0f, 1.6f, 1.0f, 8.0f);
 		return P;
 	}
 
 	FDevourEnemyClassProfile MakeBulwark()
 	{
-		// frontal guard, flank it or chip it down until it breaks
+		// immune from the front, flank it. the only class that knocks back
 		FDevourEnemyClassProfile P;
 		P.Health = 1.5f;
-		P.Damage = 0.8f;
+		P.Damage = 1.0f;
 		P.Speed = 0.8f;
 		P.bGuard = true;
-		P.Special = MakeSpecial(1.2f, 0.9f, -1.0f, 0.7f, 3.0f, 5.0f);
+		P.Knockback = 700.0f;
+		P.Special = MakeSpecial(1.2f, 0.9f, -1.0f, 0.7f, 1.5f, 5.0f);
 		return P;
 	}
 }

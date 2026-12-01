@@ -21,7 +21,8 @@ void UDevourHealthComponent::BeginPlay()
 
 void UDevourHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType, AController* InstigatedBy, AActor* DamageCauser)
 {
-	if (bIsDead || bInvulnerable || Damage <= 0.0f)
+	const bool bUndodgeable = DamageType && DamageType->IsA<UDevourUndodgeableDamage>();
+	if (bIsDead || (bInvulnerable && !bUndodgeable) || Damage <= 0.0f)
 	{
 		return;
 	}

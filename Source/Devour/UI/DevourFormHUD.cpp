@@ -39,7 +39,7 @@ namespace
 		FLinearColor(0.72f, 0.49f, 0.22f), FLinearColor(0.36f, 0.61f, 0.77f)
 	};
 	const TCHAR* PowerNames[] = { TEXT("Cleave"), TEXT("Feast"), TEXT("Quake"), TEXT("Carapace") };
-	const TCHAR* PowerDescriptions[] = { TEXT("Wide slashes"), TEXT("Dash / speed / lifesteal"), TEXT("Heavy ground slam"), TEXT("Parry / empowered strike") };
+	const TCHAR* PowerDescriptions[] = { TEXT("Wide slashes"), TEXT("Dash / speed / lifesteal"), TEXT("Heavy ground slam"), TEXT("Knockback wave") };
 	const EDevourForm PowerForms[] = { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark };
 
 	UTextBlock* Text(UWidgetTree* Tree, FName Name, const FString& Value, int32 Size, FLinearColor Color = TextColor)

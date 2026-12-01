@@ -156,9 +156,6 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam", meta = (ClampMin = 0, Units = "cm"))
 	float SlamWidth = 320.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam", meta = (ClampMin = 0, Units = "cm/s"))
-	float SlamKnockback = 900.0f;
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam", meta = (ClampMin = 0.1))
 	float SlamDamage = 1.8f;
 
@@ -184,9 +181,6 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.1, Units = "s"))
 	float SpinHitInterval = 0.4f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0, Units = "cm/s"))
-	float SpinKnockback = 500.0f;
-
 	// leap: marks where the player stands, then jumps there and lands with a ring
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "cm"))
 	float LeapRadius = 340.0f;
@@ -206,9 +200,6 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "s"))
 	float LeapRecovery = 1.2f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "cm/s"))
-	float LeapKnockback = 800.0f;
 
 	// summon: the boss calls a few regular enemies around itself. they aren't wave rows, they go when the boss does
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon")
@@ -300,9 +291,6 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.1, Units = "s"))
 	float LaserHitInterval = 0.6f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "cm/s"))
-	float LaserKnockback = 400.0f;
-
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "s"))
 	float LaserRecovery = 1.0f;
 
@@ -378,7 +366,7 @@ private:
 	void ShowLabel(const FString& Text, float Duration);
 
 	/** damages everything in the overlaps that isn't an enemy. knockback goes along Direction, or away from the boss when it's zero */
-	void DamageOverlaps(const TArray<FOverlapResult>& Overlaps, float Damage, float Knockback, const FVector& Direction);
+	void DamageOverlaps(const TArray<FOverlapResult>& Overlaps, float Damage);
 
 	void BeginSpin();
 	void StartSpinning();

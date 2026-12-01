@@ -2,10 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameFramework/DamageType.h"
 #include "DevourHealthComponent.generated.h"
 
 class UDevourHealthComponent;
-class UDamageType;
 class AController;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FDevourHealthChanged, UDevourHealthComponent*, HealthComp, float, NewHealth, float, Delta);
@@ -13,6 +13,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourDeath, UDevourHealthComponen
 
 // lets something rewrite incoming damage before it lands. return the new amount, 0 cancels
 DECLARE_DELEGATE_RetVal_TwoParams(float, FDevourDamageModifier, float /*Damage*/, AActor* /*Causer*/);
+
+/** damage that ignores roll i-frames. elite and boss auto attacks use it, they are the stat check */
+UCLASS()
+class UDevourUndodgeableDamage : public UDamageType
+{
+	GENERATED_BODY()
+};
 
 // hooks the engine's damage event, so anything calling ApplyDamage just works
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))

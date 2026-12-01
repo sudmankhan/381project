@@ -9,6 +9,13 @@ class UAnimMontage;
 class UDevourHealthComponent;
 class UAnimSequenceBase;
 
+UENUM(BlueprintType)
+enum class EDevourHitShape : uint8
+{
+	Sphere,
+	Box
+};
+
 // all tuning for one attack lives here so forms can swap it wholesale
 USTRUCT(BlueprintType)
 struct FDevourMeleeAttack
@@ -33,8 +40,31 @@ struct FDevourMeleeAttack
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "s"))
 	float RecoveryTime = 0.35f;
 
+	/** only bulwark sources set this, every other form, class and boss move leaves it at 0 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "cm/s"))
-	float KnockbackImpulse = 600.0f;
+	float KnockbackImpulse = 0.0f;
+
+	/** sphere sits Range out front with Radius. box runs from the owner out to BoxLength, BoxWidth wide */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Shape")
+	EDevourHitShape Shape = EDevourHitShape::Sphere;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Shape", meta = (ClampMin = 1, Units = "cm", EditCondition = "Shape == EDevourHitShape::Box"))
+	float BoxLength = 300.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Shape", meta = (ClampMin = 1, Units = "cm", EditCondition = "Shape == EDevourHitShape::Box"))
+	float BoxWidth = 80.0f;
+
+	/** nearest targets first, 0 = everything in the shape. a long box with a cap is the piercing line */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Shape", meta = (ClampMin = 0))
+	int32 MaxTargets = 0;
+
+	/** lands on the target the swing began on, ignoring i-frames, position and range at impact. enemy elite and boss autos */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Commit")
+	bool bUndodgeable = false;
+
+	/** the hit volume is fixed when the swing starts, so it lands where the telegraph showed even if the owner turns */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Commit")
+	bool bCommitAim = false;
 
 	/** optional. with a hit notify in it the notify lands the hit, otherwise the windup timer does */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
@@ -105,8 +135,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	bool TryAttackWith(const FDevourMeleeAttack& InAttack, bool bAberration = false);
 
+	/** enemy swing aimed at a target. an undodgeable attack stays locked on it, the target is only read at impact */
+	bool TryAttackWithTarget(const FDevourMeleeAttack& InAttack, AActor* Target, bool bAberration = false);
+
+	/** debug lines of the volume a swing would hit from the owner's current pose */
+	void DrawHitShape(const FDevourMeleeAttack& InAttack, const FColor& Color, float Duration = 0.75f) const;
+
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bIsAttacking; }
+
+	/** the current swing's hit has landed, so only recovery is left */
+	bool IsInRecovery() const { return bIsAttacking && bHitResolved; }
 
 	/** numbers of the swing in progress, differs from Attack for one-off swings */
 	const FDevourMeleeAttack& GetActiveAttack() const { return ActiveAttack; }
@@ -115,7 +154,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	float GetSwingTime() const;
 
-	/** drops the current swing (montage, timers, queued combo). false if nothing was swinging */
+	/** drops the current swing (montage, timers, queued combo). player side only, enemies are never interrupted. false if nothing was swinging */
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	bool CancelAttack();
 
@@ -170,6 +209,11 @@ private:
 
 	// what the current swing actually uses
 	FDevourMeleeAttack ActiveAttack;
+
+	// fixed at swing start for committed attacks
+	TWeakObjectPtr<AActor> CommittedTarget;
+	FVector CommittedOrigin = FVector::ZeroVector;
+	FVector CommittedForward = FVector::ForwardVector;
 
 	UPROPERTY(Transient)
 	TArray<FDevourMeleeAttack> ComboAttacks;

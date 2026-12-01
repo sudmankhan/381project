@@ -19,7 +19,7 @@ ADevourBoss::ADevourBoss()
 {
 	// hand tuned numbers, the class table is for the regular and elite crowd
 	bApplyClassProfile = false;
-	SetSuperArmor(true);
+	SetUndodgeableAuto(true);
 	AIControllerClass = ADevourBossAIController::StaticClass();
 
 	GetHealth()->MaxHealth = 2000.0f;
@@ -31,7 +31,6 @@ ADevourBoss::ADevourBoss()
 	Attack.Radius = 140.0f;
 	Attack.WindupTime = 0.8f;
 	Attack.RecoveryTime = 0.8f;
-	Attack.KnockbackImpulse = 800.0f;
 
 	FDevourBossPattern Combo;
 	Combo.Type = EDevourBossPattern::Combo;
@@ -185,7 +184,7 @@ void ADevourBoss::ShowLabel(const FString& Text, float Duration)
 #endif
 }
 
-void ADevourBoss::DamageOverlaps(const TArray<FOverlapResult>& Overlaps, float Damage, float Knockback, const FVector& Direction)
+void ADevourBoss::DamageOverlaps(const TArray<FOverlapResult>& Overlaps, float Damage)
 {
 	TSet<AActor*> Hit;
 	for (const FOverlapResult& Overlap : Overlaps)
@@ -197,15 +196,8 @@ void ADevourBoss::DamageOverlaps(const TArray<FOverlapResult>& Overlaps, float D
 			continue;
 		}
 		Hit.Add(Target);
+		// no knockback on any boss move, only bulwark pushes things. the leap slam included
 		UGameplayStatics::ApplyDamage(Target, Damage, GetController(), this, UDamageType::StaticClass());
-
-		// the dying get left alone, same as melee
-		const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();
-		if (ACharacter* TargetCharacter = Cast<ACharacter>(Target); TargetCharacter && !(TargetHealth && TargetHealth->IsDead()) && Knockback > 0.0f)
-		{
-			const FVector Away = Direction.IsNearlyZero() ? (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() : Direction;
-			TargetCharacter->LaunchCharacter(Away * Knockback + FVector(0.0f, 0.0f, Knockback * 0.25f), true, true);
-		}
 	}
 }
 
@@ -441,7 +433,7 @@ void ADevourBoss::SlamHit()
 	World->OverlapMultiByObjectType(Overlaps, Center, FRotator(0.0f, Forward.Rotation().Yaw, 0.0f).Quaternion(),
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(FVector(SlamLength * 0.5f, SlamWidth * 0.5f, 200.0f)), Params);
 
-	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SlamDamage, SlamKnockback, Forward);
+	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SlamDamage);
 	// the slam leaves it open, that's the reward for dodging it
 	ExposeCore(ExposedTime);
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, SlamRecovery, false);
@@ -503,7 +495,7 @@ void ADevourBoss::SpinHit()
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(SpinRadius), Params);
 
 	// zero direction means knockback pushes away from the boss
-	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SpinDamage, SpinKnockback, FVector::ZeroVector);
+	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SpinDamage);
 }
 
 void ADevourBoss::BeginLeapSlam()
@@ -565,7 +557,7 @@ void ADevourBoss::LeapLand()
 	TArray<FOverlapResult> Overlaps;
 	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(LeapRadius), Params);
-	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * LeapDamage, LeapKnockback, FVector::ZeroVector);
+	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * LeapDamage);
 
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, LeapRecovery, false);
 }

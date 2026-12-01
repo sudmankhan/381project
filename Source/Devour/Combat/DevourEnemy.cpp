@@ -32,8 +32,8 @@ ADevourEnemy::ADevourEnemy()
 
 	// placeholder swing numbers, slow windup so it reads as a telegraph
 	Melee->Attack.Damage = 10.0f;
-	Melee->Attack.WindupTime = 0.5f;
-	Melee->Attack.RecoveryTime = 0.6f;
+	Melee->Attack.WindupTime = 0.7f;
+	Melee->Attack.RecoveryTime = 0.8f;
 
 	AIControllerClass = ADevourEnemyAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
@@ -95,18 +95,22 @@ void ADevourEnemy::ApplyClassProfile()
 	Attack.Radius *= Profile.Radius * Size;
 	Attack.WindupTime *= Profile.Windup;
 	Attack.RecoveryTime *= Profile.Recovery;
-	Attack.KnockbackImpulse *= Profile.Knockback;
+	// absolute, and 0 for every class but bulwark. the placeholder 600 that used to sit on enemies is gone
+	Attack.KnockbackImpulse = Profile.Knockback;
 
 	if (Size != 1.0f)
 	{
 		SetActorScale3D(GetActorScale3D() * Size);
 	}
 
-	bSuperArmor = Profile.bSuperArmor;
+	// regulars keep dodgeable autos and no aberration. elites get the undodgeable auto
+	bUndodgeableAuto = bElite;
 	bGuard = Profile.bGuard;
-	bLunge = Profile.bLunge;
-	bHasSpecial = Profile.Special.bEnabled;
-	SpecialSwing = Profile.Special;
+	// the lunge is the beast's gap-closing aberration, so like the special swing it is elite only
+	bLunge = bElite && Profile.bLunge;
+	// aberrations are an elite thing, the regular profile never carries one
+	bHasSpecial = bElite && Profile.Special.bEnabled;
+	SpecialSwing = bHasSpecial ? Profile.Special : FDevourSpecialSwing();
 }
 
 void ADevourEnemy::BeginPlay()
@@ -287,17 +291,43 @@ FDevourMeleeAttack ADevourEnemy::BuildSpecialAttack() const
 	}
 	Swing.WindupTime *= SpecialSwing.Windup;
 	Swing.KnockbackImpulse *= SpecialSwing.Knockback;
+	// dodgeable, but once it starts charging the volume is fixed where the telegraph showed it
+	Swing.bUndodgeable = false;
+	Swing.bCommitAim = true;
 	return Swing;
+}
+
+FDevourMeleeAttack ADevourEnemy::BuildAutoAttack() const
+{
+	FDevourMeleeAttack Swing = Melee->Attack;
+	if (bUndodgeableAuto)
+	{
+		Swing.bUndodgeable = true;
+		Swing.bCommitAim = true;
+	}
+	return Swing;
+}
+
+float ADevourEnemy::GetAutoReach() const
+{
+	// sphere sits Range out front with Radius, half the radius leaves margin so swings connect
+	return Melee->Attack.Range + Melee->Attack.Radius * 0.5f;
+}
+
+float ADevourEnemy::GetSpecialReach() const
+{
+	if (!HasSpecial())
+	{
+		return 0.0f;
+	}
+	const FDevourMeleeAttack Swing = BuildSpecialAttack();
+	return Swing.Range + Swing.Radius * 0.5f;
 }
 
 bool ADevourEnemy::IsGuardUp() const
 {
-	const UWorld* World = GetWorld();
-	if (!bGuard || !World || Health->IsDead() || Melee->IsAttacking())
-	{
-		return false;
-	}
-	return World->GetTimeSeconds() >= GuardBrokenUntil;
+	// up whenever alive. there is no break, the guard only matters from the front
+	return bGuard && !Health->IsDead();
 }
 
 float ADevourEnemy::ModifyIncomingDamage(float Damage, AActor* Causer)
@@ -307,7 +337,7 @@ float ADevourEnemy::ModifyIncomingDamage(float Damage, AActor* Causer)
 		return Damage;
 	}
 
-	// only the front is covered, flanking goes straight through
+	// only the front is covered, a flank or rear hit goes straight through
 	const FVector ToCauser = (Causer->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 	const float Facing = FVector::DotProduct(GetActorForwardVector().GetSafeNormal2D(), ToCauser);
 	if (Facing < FMath::Cos(FMath::DegreesToRadians(GuardArc * 0.5f)))
@@ -315,39 +345,12 @@ float ADevourEnemy::ModifyIncomingDamage(float Damage, AActor* Causer)
 		return Damage;
 	}
 
-	const double Now = GetWorld()->GetTimeSeconds();
-	if (Now - LastGuardHitTime > GuardResetTime)
+	if (!Melee->IsAttacking())
 	{
-		GuardAbsorbed = 0.0f;
+		AnimDriver->PlayBlock();
 	}
-	LastGuardHitTime = Now;
-	GuardAbsorbed += Damage;
-	AnimDriver->PlayBlock();
 	OnGuardBlocked(Damage);
-
-	if (GuardAbsorbed >= GuardBreakDamage)
-	{
-		BreakGuard();
-	}
-	return Damage * GuardDamageTaken;
-}
-
-void ADevourEnemy::BreakGuard()
-{
-	GuardAbsorbed = 0.0f;
-	GuardBrokenUntil = GetWorld()->GetTimeSeconds() + GuardBrokenTime;
-
-	// open and stunned for the window
-	if (ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController()))
-	{
-		AI->NotifyStaggered(GuardBrokenTime, true);
-	}
-	if (HitReactHeavy)
-	{
-		PlayAnimMontage(HitReactHeavy);
-	}
-	AnimDriver->PlayHit(true);
-	OnGuardBroken();
+	return 0.0f;
 }
 
 void ADevourEnemy::ClearTelegraph()
@@ -364,29 +367,18 @@ void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float
 	if (Delta < 0.0f)
 	{
 		// death handler takes over for the killing blow
-		// super armor eats the flinch, the hit itself still lands
-		if (NewHealth > 0.0f && !bSuperArmor)
+		// the flinch is cosmetic: it never stops movement or a swing, and it is skipped while the enemy is mid action
+		// so it can't overwrite a wind-up pose either
+		if (NewHealth > 0.0f && !Melee->IsAttacking() && !IsLunging())
 		{
 			const bool bHeavy = -Delta >= HealthComp->MaxHealth * HeavyHitFraction;
 			if (AnimDriver->IsActive())
 			{
-				// stagger length comes from the clip, same ask-first rule as the montage path
-				const UAnimSequence* Clip = bHeavy && AnimSet.HitHeavy ? AnimSet.HitHeavy.Get() : AnimSet.HitLight.Get();
-				ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController());
-				if (Clip && (!AI || AI->NotifyStaggered(Clip->GetPlayLength(), bHeavy)))
-				{
-					AnimDriver->PlayHit(bHeavy);
-				}
+				AnimDriver->PlayHit(bHeavy);
 			}
 			else if (UAnimMontage* Reaction = bHeavy ? HitReactHeavy : HitReactLight)
 			{
-				// ask first, the ai cancels a swing before the react anim takes over
-				const float ReactTime = Reaction->GetPlayLength() > 0.0f ? Reaction->GetPlayLength() : 0.3f;
-				ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController());
-				if (!AI || AI->NotifyStaggered(ReactTime, bHeavy))
-				{
-					PlayAnimMontage(Reaction);
-				}
+				PlayAnimMontage(Reaction);
 			}
 		}
 		OnDamaged(NewHealth, Delta);

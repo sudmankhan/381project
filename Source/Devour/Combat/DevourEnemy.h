@@ -78,13 +78,33 @@ public:
 	void StartLunge(AActor* Target);
 	void CancelLunge();
 
-	/** elites only */
+	/** elites only. the aberration swing: dodgeable, committed once it starts charging */
 	bool HasSpecial() const;
 	FDevourMeleeAttack BuildSpecialAttack() const;
 	float GetSpecialCooldown() const;
 
-	bool HasSuperArmor() const { return bSuperArmor; }
+	/** elite and boss autos are the stat check. they land on whoever they started on, rolls and position don't matter */
+	bool HasUndodgeableAuto() const { return bUndodgeableAuto; }
+
+	/** the regular auto swing as the ai should start it. undodgeable ones come back locked and committed */
+	FDevourMeleeAttack BuildAutoAttack() const;
+
+	/** how long an elite stands still after finishing its aberration, before any attack can start */
+	float GetAberrationRest() const { return EliteAberrationRest; }
+
+	/** seconds between the starts of two auto swings, 0 = no extra gap beyond recovery */
+	float GetAutoInterval() const { return HasUndodgeableAuto() ? EliteAutoInterval : 0.0f; }
+
+	/** reach where the ai may start an auto swing. the range gate: out of this, no swing begins */
+	float GetAutoReach() const;
+	float GetSpecialReach() const;
+
 	bool IsGuardUp() const;
+	bool IsBulwark() const { return bGuard; }
+	/** guard stance wants the shield toward the player, ai asks where to stand to cover allies */
+	float GetGuardArcDegrees() const { return GuardArc; }
+	float GetGuardCoverDistance() const { return GuardCoverDistance; }
+	float GetGuardAllyRange() const { return GuardAllyRange; }
 
 protected:
 
@@ -97,8 +117,8 @@ protected:
 
 	virtual void BeginPlay() override;
 
-	/** for subclasses that skip the class profile and still want no flinch */
-	void SetSuperArmor(bool bValue) { bSuperArmor = bValue; }
+	/** for subclasses that skip the class profile (the boss) and still want undodgeable autos */
+	void SetUndodgeableAuto(bool bValue) { bUndodgeableAuto = bValue; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	EDevourEnemyTier Tier = EDevourEnemyTier::Regular;
@@ -121,6 +141,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Anim")
 	FDevourEnemyAnimSet AnimSet;
 
+	// hit reactions are cosmetic. they never interrupt a swing, a lunge or movement, and are skipped while the enemy is acting
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React")
 	TObjectPtr<UAnimMontage> HitReactLight;
 
@@ -142,8 +163,17 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
 	float EliteDamageMultiplier = 1.3f;
 
+	/** below 1 so the player can out-walk a chasing elite once they disengage */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.1))
-	float EliteSpeedMultiplier = 1.1f;
+	float EliteSpeedMultiplier = 1.0f;
+
+	/** start to start gap between elite auto swings. long enough for the player to attack freely in between */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0, Units = "s"))
+	float EliteAutoInterval = 3.5f;
+
+	/** rest after an aberration ends, counted from the end of its recovery. the player's window to hit back */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0, Units = "s"))
+	float EliteAberrationRest = 2.5f;
 
 	/** also scales reach and hit size */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0.5))
@@ -170,33 +200,24 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0.05, Units = "s"))
 	float LungeDuration = 0.2f;
 
-	// bulwark guard
+	// bulwark guard. full immunity to anything that comes from inside the front arc. it never breaks:
+	// the answer is to flank or get behind it. the arc is measured against where the damage came from,
+	// so a piercing line from the front still hurts what stands behind the bulwark but not the bulwark
 	/** total width of the guarded cone in front */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, ClampMax = 360, Units = "deg"))
-	float GuardArc = 140.0f;
+	float GuardArc = 160.0f;
 
-	/** fraction of a guarded hit that still lands */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, ClampMax = 1))
-	float GuardDamageTaken = 0.2f;
+	/** how far in front of an ally the bulwark tries to stand, between it and the player */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "cm"))
+	float GuardCoverDistance = 220.0f;
 
-	/** raw damage blocked before the guard breaks */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 1))
-	float GuardBreakDamage = 60.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "s"))
-	float GuardBrokenTime = 2.0f;
-
-	/** chip damage is forgotten after this long without a blocked hit */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "s"))
-	float GuardResetTime = 3.0f;
+	/** looks for allies to cover inside this */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "cm"))
+	float GuardAllyRange = 1500.0f;
 
 	/** bp hook, a hit was absorbed by the guard */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")
 	void OnGuardBlocked(float Damage);
-
-	/** bp hook, the guard just broke and the enemy is open */
-	UFUNCTION(BlueprintImplementableEvent, Category = "Enemy")
-	void OnGuardBroken();
 
 	/** floor marker over the hit area while the swing winds up */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Telegraph")
@@ -246,7 +267,7 @@ private:
 
 	// set by the class profile
 	bool bProfileApplied = false;
-	bool bSuperArmor = false;
+	bool bUndodgeableAuto = false;
 	bool bGuard = false;
 	bool bLunge = false;
 	bool bHasSpecial = false;
@@ -260,10 +281,6 @@ private:
 
 	// guard state
 	float ModifyIncomingDamage(float Damage, AActor* Causer);
-	void BreakGuard();
-	float GuardAbsorbed = 0.0f;
-	double LastGuardHitTime = 0.0;
-	double GuardBrokenUntil = 0.0;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDevourHealthComponent> Health;

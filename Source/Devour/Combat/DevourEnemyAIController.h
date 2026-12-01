@@ -13,7 +13,6 @@ enum class EDevourAIState : uint8
 	Chase,
 	Attack,
 	Recover,
-	Stagger,
 	Dead,
 	Lunge
 };
@@ -30,9 +29,6 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "AI")
 	EDevourAIState GetState() const { return State; }
-
-	/** heavy hits cancel a swing, light ones are shrugged off mid swing. returns false when the hit react shouldn't play */
-	bool NotifyStaggered(float Duration, bool bHeavy);
 
 	void NotifyDied();
 
@@ -70,10 +66,16 @@ private:
 	// false while the director's attacker cap is full
 	bool HasAttackSlot(const ADevourEnemy* Enemy);
 
+	// where a bulwark should stand to cover its nearest ally. false when it has none to cover
+	bool FindCoverPosition(const ADevourEnemy* Enemy, const AActor* Target, FVector& OutPosition) const;
+
 	TWeakObjectPtr<class ADevourWaveDirector> Director;
 	bool bDirectorSearched = false;
 	double NextLungeTime = 0.0;
 	double NextSpecialTime = 0.0;
+	double NextAutoTime = 0.0;
+	// the swing in progress was the aberration, rest when it ends
+	bool bRestAfterSwing = false;
 
 	EDevourAIState State = EDevourAIState::Idle;
 	double StateEndTime = 0.0;

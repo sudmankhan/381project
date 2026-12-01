@@ -38,33 +38,32 @@ void ADevourEnemyAIController::SetState(EDevourAIState NewState, float Duration)
 	StateEndTime = GetWorld()->GetTimeSeconds() + Duration;
 }
 
-bool ADevourEnemyAIController::NotifyStaggered(float Duration, bool bHeavy)
+bool ADevourEnemyAIController::FindCoverPosition(const ADevourEnemy* Enemy, const AActor* Target, FVector& OutPosition) const
 {
-	ADevourEnemy* Enemy = Cast<ADevourEnemy>(GetPawn());
-	if (!Enemy || Enemy->IsPassive() || State == EDevourAIState::Dead || State == EDevourAIState::Stagger)
+	// stand between the player and the closest ally that isn't a guard itself
+	const ADevourEnemy* Ally = nullptr;
+	float BestDist = Enemy->GetGuardAllyRange();
+	for (TActorIterator<ADevourEnemy> It(GetWorld()); It; ++It)
 	{
-		return true;
-	}
-
-	if (State == EDevourAIState::Attack || State == EDevourAIState::Lunge)
-	{
-		// light hits don't break a swing or a lunge windup, and the react anim would fake it
-		if (!bHeavy)
+		const ADevourEnemy* Other = *It;
+		if (Other == Enemy || Other->IsBulwark() || Other->IsPassive() || Other->GetHealth()->IsDead())
 		{
-			return false;
+			continue;
 		}
-		if (UDevourMeleeComponent* Melee = Enemy->GetMelee())
+		const float D = FVector::Dist2D(Other->GetActorLocation(), Enemy->GetActorLocation());
+		if (D < BestDist)
 		{
-			Melee->CancelAttack();
-		}
-		if (State == EDevourAIState::Lunge)
-		{
-			Enemy->CancelLunge();
+			BestDist = D;
+			Ally = Other;
 		}
 	}
-
-	StopMovement();
-	SetState(EDevourAIState::Stagger, Duration);
+	if (!Ally)
+	{
+		return false;
+	}
+	const FVector ToPlayer = (Target->GetActorLocation() - Ally->GetActorLocation()).GetSafeNormal2D();
+	OutPosition = Ally->GetActorLocation() + ToPlayer * Enemy->GetGuardCoverDistance();
+	OutPosition.Z = Enemy->GetActorLocation().Z;
 	return true;
 }
 
@@ -131,20 +130,21 @@ void ADevourEnemyAIController::Think()
 
 	UDevourMeleeComponent* Melee = Enemy->GetMelee();
 
-	// stagger and recover just wait out their timers
-	if (State == EDevourAIState::Stagger)
-	{
-		if (Now >= StateEndTime)
-		{
-			SetState(EDevourAIState::Chase);
-		}
-		return;
-	}
+	// nothing here is interrupted by damage: a swing or lunge always plays out, then recover waits out its timer
 	if (State == EDevourAIState::Attack)
 	{
 		if (!Melee->IsAttacking())
 		{
-			SetState(EDevourAIState::Recover, RecoverDelay);
+			float Rest = RecoverDelay;
+			if (bRestAfterSwing)
+			{
+				// an elite spends its aberration then stands down, nothing new starts until the rest is over
+				bRestAfterSwing = false;
+				Rest = FMath::Max(RecoverDelay, Enemy->GetAberrationRest());
+				NextAutoTime = FMath::Max(NextAutoTime, Now + Rest);
+				NextSpecialTime = FMath::Max(NextSpecialTime, Now + Rest);
+			}
+			SetState(EDevourAIState::Recover, Rest);
 		}
 		return;
 	}
@@ -197,9 +197,12 @@ void ADevourEnemyAIController::Think()
 		return;
 	}
 
-	// sphere sits Range out front with Radius, half the radius leaves margin so swings connect
-	const float AttackReach = Melee->Attack.Range + Melee->Attack.Radius * 0.5f;
-	if (Dist <= AttackReach)
+	// range gate: a swing only begins from inside the reach. an elite that is out of reach never hits, so kiting is fair.
+	// once begun it is committed, see the melee component's undodgeable and commit flags
+	const float AttackReach = Enemy->GetAutoReach();
+	const bool bSpecialReady = Enemy->HasSpecial() && Now >= NextSpecialTime;
+	const bool bInSpecialRange = bSpecialReady && Dist <= Enemy->GetSpecialReach();
+	if (bInSpecialRange || Dist <= AttackReach)
 	{
 		StopMovement();
 		const FVector ToTarget = Target->GetActorLocation() - Enemy->GetActorLocation();
@@ -210,24 +213,56 @@ void ADevourEnemyAIController::Think()
 			return;
 		}
 
-		bool bStarted;
-		if (Enemy->HasSpecial() && Now >= NextSpecialTime)
+		bool bStarted = false;
+		if (bInSpecialRange)
 		{
-			bStarted = Melee->TryAttackWith(Enemy->BuildSpecialAttack());
+			// aberration: dodgeable, but it keeps charging at where it was aimed even if the player leaves
+			bStarted = Melee->TryAttackWithTarget(Enemy->BuildSpecialAttack(), Target);
 			if (bStarted)
 			{
 				NextSpecialTime = Now + Enemy->GetSpecialCooldown();
+				NextAutoTime = FMath::Max(NextAutoTime, Now + Enemy->GetAutoInterval());
+				bRestAfterSwing = true;
 			}
 		}
-		else
+		else if (Now >= NextAutoTime)
 		{
-			bStarted = Melee->TryAttack();
+			bStarted = Melee->TryAttackWithTarget(Enemy->BuildAutoAttack(), Target);
+			if (bStarted)
+			{
+				NextAutoTime = Now + Enemy->GetAutoInterval();
+			}
 		}
 		if (bStarted)
 		{
 			SetState(EDevourAIState::Attack);
 		}
 		return;
+	}
+
+	// bulwarks cover their allies instead of rushing in: stand between the player and the nearest ally, shield toward the player
+	if (Enemy->IsBulwark())
+	{
+		FVector Cover;
+		if (FindCoverPosition(Enemy, Target, Cover))
+		{
+			const FVector ToTarget = Target->GetActorLocation() - Enemy->GetActorLocation();
+			if (FVector::Dist2D(Enemy->GetActorLocation(), Cover) > 90.0f)
+			{
+				if (GetMoveStatus() != EPathFollowingStatus::Moving || Now >= NextRepathTime)
+				{
+					NextRepathTime = Now + 0.4;
+					MoveToLocation(Cover, 40.0f);
+				}
+			}
+			else
+			{
+				// in position, hold the guard stance toward the player
+				StopMovement();
+				Enemy->SetActorRotation(FRotator(0.0f, ToTarget.Rotation().Yaw, 0.0f));
+			}
+			return;
+		}
 	}
 
 	// beasts close the gap with a lunge when the player is in the sweet spot

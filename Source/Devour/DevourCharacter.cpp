@@ -25,6 +25,7 @@
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "UI/DevourFormHUD.h"
+#include "UI/DevourDeathScreen.h"
 #include "Core/DevourLevelExit.h"
 #include "Blueprint/UserWidget.h"
 #include "DrawDebugHelpers.h"
@@ -1026,6 +1027,17 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 		DisableInput(PC);
 	}
 	GetCharacterMovement()->DisableMovement();
+
+	// transparent you died overlay. respawning from it reloads the level
+	if (APlayerController* PC = Cast<APlayerController>(GetController()); PC && PC->IsLocalController() && !DeathScreen)
+	{
+		DeathScreen = CreateWidget<UDevourDeathScreen>(PC, UDevourDeathScreen::StaticClass());
+		DeathScreen->AddToViewport(100);
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(DeathScreen->TakeWidget());
+		PC->SetInputMode(Mode);
+		PC->bShowMouseCursor = true;
+	}
 
 	OnPlayerDied(Killer);
 }

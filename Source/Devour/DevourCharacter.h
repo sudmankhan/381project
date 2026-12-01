@@ -22,6 +22,7 @@ class UDevourFormComponent;
 class UDevourAberrationComponent;
 class UDevourHitFeedbackComponent;
 class UDevourFormHUD;
+class UDevourDeathScreen;
 class URetargetComponent;
 class UIKRetargeter;
 struct FInputActionValue;
@@ -366,6 +367,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UDevourFormHUD> FormHUD;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDevourDeathScreen> DeathScreen;
 
 public:
 

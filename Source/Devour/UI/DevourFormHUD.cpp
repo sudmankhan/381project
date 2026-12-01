@@ -127,6 +127,10 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 		BossPanel->SetVisibility(ESlateVisibility::Collapsed);
 		At(Root, BossPanel, FVector2D(0.5f, 0), FVector2D(0.5f, 0), FVector2D(0, 80));
 
+		BossBanner = Text(WidgetTree, TEXT("BossBanner"), TEXT(""), 40);
+		BossBanner->SetRenderOpacity(0.0f);
+		At(Root, BossBanner, FVector2D(0.5f, 0.3f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
+
 		UBorder* Powers = Panel(WidgetTree, TEXT("AberrationsPanel"), PanelColor, FMargin(16, 14));
 		UVerticalBox* PowerColumn = WidgetTree->ConstructWidget<UVerticalBox>();
 		Powers->SetContent(PowerColumn);
@@ -365,13 +369,32 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 		}
 	}
 
+	// banner fades out on its own whether or not a boss is still around
+	if (BossBanner && BossBannerAge < 3.0f)
+	{
+		BossBannerAge += DeltaTime;
+		BossBanner->SetRenderOpacity(FMath::Clamp(3.0f - BossBannerAge, 0.0f, 1.0f));
+	}
+
 	const ADevourBoss* Boss = TrackedBoss.Get();
 	if (!Boss || Boss->GetHealth()->IsDead())
 	{
+		if (Boss)
+		{
+			// tracked while alive and now dead: that was the kill
+			ShowBossBanner(NSLOCTEXT("DevourHUD", "BossFalls", "THE DEVOURER FALLS"), FLinearColor(1.0f, 0.85f, 0.3f));
+		}
 		TrackedBoss.Reset();
+		LastBossPhase = 1;
 		BossPanel->SetVisibility(ESlateVisibility::Collapsed);
 		return;
 	}
+
+	if (Boss->GetPhase() > LastBossPhase)
+	{
+		ShowBossBanner(NSLOCTEXT("DevourHUD", "BossPhase2", "ENRAGED"), FLinearColor(0.95f, 0.15f, 0.1f));
+	}
+	LastBossPhase = Boss->GetPhase();
 
 	BossPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
 	BossBar->SetPercent(FMath::Clamp(Boss->GetHealth()->GetHealthFraction(), 0.0f, 1.0f));
@@ -380,6 +403,15 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 	BossNameLabel->SetText(Boss->GetPhase() >= 2
 		? FText::Format(NSLOCTEXT("DevourHUD", "BossEnraged", "{0}  -  ENRAGED"), Boss->GetBossName())
 		: Boss->GetBossName());
+}
+
+void UDevourFormHUD::ShowBossBanner(const FText& Message, const FLinearColor& Color)
+{
+	if (!BossBanner) return;
+	BossBanner->SetText(Message);
+	BossBanner->SetColorAndOpacity(FSlateColor(Color));
+	BossBannerAge = 0.0f;
+	BossBanner->SetRenderOpacity(1.0f);
 }
 
 void UDevourFormHUD::RefreshHealth()

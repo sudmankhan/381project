@@ -103,6 +103,12 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProgressBar> BossBar;
 	TWeakObjectPtr<ADevourBoss> TrackedBoss;
+	// big center text for the phase change and the kill, fades on its own
+	void ShowBossBanner(const FText& Message, const FLinearColor& Color);
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> BossBanner;
+	float BossBannerAge = 999.0f;
+	int32 LastBossPhase = 1;
 	// the boss scan walks every actor of the class, so it runs a couple of times a second
 	float BossScanTimer = 0.0f;
 

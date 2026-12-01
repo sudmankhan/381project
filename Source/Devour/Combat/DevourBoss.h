@@ -12,7 +12,9 @@ enum class EDevourBossPattern : uint8
 {
 	Combo,
 	GroundSlam,
-	Spin
+	Spin,
+	LeapSlam,
+	SummonAdds
 };
 
 // one entry of the boss move list. the ai picks from whatever fits the range and phase
@@ -171,7 +173,65 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0, Units = "cm/s"))
 	float SpinKnockback = 500.0f;
 
+	// leap: marks where the player stands, then jumps there and lands with a ring
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "cm"))
+	float LeapRadius = 340.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0.1))
+	float LeapDamage = 1.6f;
+
+	/** time the marker sits on the floor before the jump */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0.1, Units = "s"))
+	float LeapWindup = 1.1f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0.2, Units = "s"))
+	float LeapAirTime = 0.7f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "cm"))
+	float LeapHeight = 450.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "s"))
+	float LeapRecovery = 1.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "cm/s"))
+	float LeapKnockback = 800.0f;
+
+	// summon: the boss calls a few regular enemies around itself. they aren't wave rows, they go when the boss does
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon")
+	TSubclassOf<ADevourEnemy> AddClass;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 1))
+	int32 AddsPerSummon = 2;
+
+	/** phase two calls this many extra */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 0))
+	int32 PhaseTwoExtraAdds = 1;
+
+	/** no summon while this many are still alive */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 1))
+	int32 MaxLivingAdds = 4;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 0, Units = "cm"))
+	float SummonRadius = 450.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 0.1, Units = "s"))
+	float SummonWindup = 1.2f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 0, Units = "s"))
+	float SummonRecovery = 1.0f;
+
 private:
+
+	void BeginLeapSlam();
+	void LeapJump();
+	void LeapLand();
+
+	void BeginSummon();
+	void SummonSpawn();
+	int32 CountLivingAdds();
+
+	FVector LeapTarget = FVector::ZeroVector;
+	TArray<TWeakObjectPtr<ADevourEnemy>> Adds;
 
 	UFUNCTION()
 	void HandleBossHealth(UDevourHealthComponent* HealthComp, float NewHealth, float Delta);
@@ -204,7 +264,7 @@ private:
 	void SpinHit();
 
 	/** warning disc on the floor under the boss, fades toward red over Lifetime */
-	void SpawnRing(float Radius, float Lifetime);
+	void SpawnRing(float Radius, float Lifetime, const FVector* Center = nullptr);
 
 	int32 Phase = 1;
 	bool bPatternActive = false;

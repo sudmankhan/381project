@@ -35,6 +35,8 @@ void ADevourEnemyAIController::OnUnPossess()
 void ADevourEnemyAIController::SetState(EDevourAIState NewState, float Duration)
 {
 	State = NewState;
+	// the stuck check only means something over an unbroken chase
+	NextProgressCheck = 0.0;
 	StateEndTime = GetWorld()->GetTimeSeconds() + Duration;
 }
 
@@ -278,7 +280,20 @@ void ADevourEnemyAIController::Think()
 	if (GetMoveStatus() != EPathFollowingStatus::Moving || Now >= NextRepathTime)
 	{
 		NextRepathTime = Now + 0.4;
+		// progress check for the hook below: a chase that isn't closing in for a second is blocked
+		bool bBlocked = false;
+		if (Now >= NextProgressCheck)
+		{
+			const FVector Here = Enemy->GetActorLocation();
+			bBlocked = NextProgressCheck > 0.0 && FVector::Dist2D(Here, LastProgressPos) < 40.0f;
+			LastProgressPos = Here;
+			NextProgressCheck = Now + 1.0;
+		}
 		const EPathFollowingRequestResult::Type Result = MoveToActor(Target, AttackReach * 0.7f);
+		if (Result == EPathFollowingRequestResult::Failed || bBlocked)
+		{
+			OnChaseBlocked(Enemy, Target, Result == EPathFollowingRequestResult::Failed);
+		}
 		if (Result == EPathFollowingRequestResult::Failed && !bWarnedNoPath)
 		{
 			bWarnedNoPath = true;

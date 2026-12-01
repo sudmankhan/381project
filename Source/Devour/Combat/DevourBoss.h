@@ -341,6 +341,9 @@ private:
 	int32 CountLivingAdds();
 
 	FVector LeapTarget = FVector::ZeroVector;
+
+	/** nearest point on the navmesh to Desired. true with Desired unchanged when the level has no navmesh at all, false when there is one but nothing close enough */
+	bool ProjectToNav(const FVector& Desired, FVector& Out, float Extent = 300.0f) const;
 	TArray<TWeakObjectPtr<ADevourEnemy>> Adds;
 
 	UFUNCTION()

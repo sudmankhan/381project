@@ -59,6 +59,9 @@ protected:
 	/** virtual so the boss controller can slot its patterns in before the normal chase and swing */
 	virtual void Think();
 
+	/** the chase isn't getting anywhere: no path to the target, or the enemy hasn't moved for a second. regular enemies just keep trying */
+	virtual void OnChaseBlocked(ADevourEnemy* Enemy, APawn* Target, bool bNoPath) {}
+
 private:
 
 	void SetState(EDevourAIState NewState, float Duration = 0.0f);
@@ -81,5 +84,7 @@ private:
 	double StateEndTime = 0.0;
 	double NextRepathTime = 0.0;
 	bool bWarnedNoPath = false;
+	double NextProgressCheck = 0.0;
+	FVector LastProgressPos = FVector::ZeroVector;
 	FTimerHandle ThinkTimer;
 };

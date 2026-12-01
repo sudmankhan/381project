@@ -17,4 +17,7 @@ public:
 protected:
 
 	virtual void Think() override;
+
+	/** no path to the player, or stuck against something the navmesh doesn't know about (a raised wall). closes in some other way */
+	virtual void OnChaseBlocked(ADevourEnemy* Enemy, APawn* Target, bool bNoPath) override;
 };

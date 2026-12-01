@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "NavigationSystem.h"
 #include "GameFramework/DamageType.h"
 #include "GameFramework/RootMotionSource.h"
 #include "Kismet/GameplayStatics.h"
@@ -507,8 +508,14 @@ void ADevourBoss::BeginLeapSlam()
 		return;
 	}
 	FaceTarget();
-	// locked in now, so the player can run out of the ring before the boss comes down
-	LeapTarget = Target->GetActorLocation();
+	// locked in now, so the player can run out of the ring before the boss comes down. the landing has to be on the navmesh,
+	// otherwise the boss would come down in a wall or off the arena and then be stuck there
+	if (!ProjectToNav(Target->GetActorLocation(), LeapTarget))
+	{
+		// nowhere valid to land near the player (they are on something the boss can't stand on). skip the move, the gap timer still runs
+		FinishPattern();
+		return;
+	}
 	ShowLabel(TEXT("LEAP - MOVE!"), LeapWindup + LeapAirTime);
 	SpawnRing(LeapRadius, LeapWindup + LeapAirTime, &LeapTarget);
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::LeapJump, LeapWindup, false);
@@ -599,13 +606,36 @@ void ADevourBoss::SummonSpawn()
 	{
 		// spread evenly around the boss
 		const FVector Dir = FRotator(0.0f, StartYaw + 360.0f * i / Count, 0.0f).Vector();
-		const FVector Where = GetActorLocation() + Dir * SummonRadius;
+		FVector Where = GetActorLocation() + Dir * SummonRadius;
+		// an add that spawns off the navmesh can never path to the player
+		if (!ProjectToNav(Where, Where, 250.0f))
+		{
+			continue;
+		}
 		if (ADevourEnemy* Add = World->SpawnActor<ADevourEnemy>(AddClass, Where, Dir.Rotation(), Params))
 		{
 			Adds.Add(Add);
 		}
 	}
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, SummonRecovery, false);
+}
+
+bool ADevourBoss::ProjectToNav(const FVector& Desired, FVector& Out, float Extent) const
+{
+	Out = Desired;
+	UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	// a level with no navmesh (tests, unbuilt maps) can't veto anything
+	if (!Nav || !Nav->GetDefaultNavDataInstance(FNavigationSystem::DontCreate))
+	{
+		return true;
+	}
+	FNavLocation Projected;
+	if (!Nav->ProjectPointToNavigation(Desired, Projected, FVector(Extent, Extent, Extent * 2.0f)))
+	{
+		return false;
+	}
+	Out = Projected.Location;
+	return true;
 }
 
 void ADevourBoss::SpawnRing(float Radius, float Lifetime, const FVector* Center)

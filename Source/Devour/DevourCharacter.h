@@ -13,6 +13,8 @@ class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
 class UAnimMontage;
+class UAnimSequence;
+class UAnimInstance;
 class UInputMappingContext;
 class UDevourHealthComponent;
 class UDevourMeleeComponent;
@@ -183,15 +185,45 @@ protected:
 
 	/** how long into the roll hits are ignored */
 	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "s"))
-	float RollIFrameTime = 0.3f;
+	float RollIFrameTime = 0.32f;
 
 	/** measured from the end of the roll */
 	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "s"))
-	float RollCooldown = 0.8f;
+	float RollCooldown = 5.0f;
 
 	/** optional, stretched to fit RollDuration. nothing plays without one */
 	UPROPERTY(EditAnywhere, Category="Roll")
 	TObjectPtr<UAnimMontage> RollMontage;
+
+	/** played instead when there's no input and the roll goes backward without turning around */
+	UPROPERTY(EditAnywhere, Category="Roll")
+	TObjectPtr<UAnimMontage> RollBackMontage;
+
+	/** full body roll clip. the anim blueprint only blends montages over the upper body, so a clip here takes over the whole mannequin for the roll instead */
+	UPROPERTY(EditAnywhere, Category="Roll")
+	TObjectPtr<UAnimSequence> RollClip;
+
+	UPROPERTY(EditAnywhere, Category="Roll")
+	TObjectPtr<UAnimSequence> RollBackClip;
+
+	/** seconds skipped at the front of the clip, the opening crouch */
+	UPROPERTY(EditAnywhere, Category="Roll", meta = (ClampMin = 0, Units = "s"))
+	float RollClipStart = 0.12f;
+
+	/** on once ABP_Unarmed has a slot named FullBody after its layered blend. the roll then blends out into locomotion instead of snapping */
+	UPROPERTY(EditAnywhere, Category="Roll")
+	bool bRollUseFullBodySlot = false;
+
+	UPROPERTY(EditAnywhere, Category="Roll")
+	TObjectPtr<UAnimMontage> RollFullBodyMontage;
+
+	UPROPERTY(EditAnywhere, Category="Roll")
+	TObjectPtr<UAnimMontage> RollFullBodyBackMontage;
+
+	UPROPERTY(Transient)
+	TSubclassOf<UAnimInstance> SavedAnimClass;
+
+	bool bRollClipActive = false;
 
 	FTimerHandle RollTimer;
 	FTimerHandle RollIFrameTimer;
@@ -403,6 +435,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Roll")
 	bool IsRolling() const { return bRolling; }
+
+	/** same as pressing the roll key, here so tests can drive it */
+	void StartRoll() { DoRoll(); }
 
 	/** 0 when ready */
 	UFUNCTION(BlueprintPure, Category="Roll")

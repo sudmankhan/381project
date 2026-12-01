@@ -9,6 +9,8 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/RootMotionSource.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimInstance.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
@@ -96,6 +98,20 @@ ADevourCharacter::ADevourCharacter()
 		KnightVisual->SetSkeletalMeshAsset(KnightMeshFinder.Object);
 	}
 	KnightRetargetAsset = RetargetFinder.Object;
+
+	// the roll clips, so no blueprint edit is needed to see them
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> RollFinder(TEXT("/Game/Devour/Animations/Roll/AM_Roll"));
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> RollBackFinder(TEXT("/Game/Devour/Animations/Roll/AM_Roll_Back"));
+	RollMontage = RollFinder.Succeeded() ? RollFinder.Object : nullptr;
+	RollBackMontage = RollBackFinder.Succeeded() ? RollBackFinder.Object : nullptr;
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> RollFBFinder(TEXT("/Game/Devour/Animations/Roll/AM_Roll_FullBody"));
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> RollFBBackFinder(TEXT("/Game/Devour/Animations/Roll/AM_Roll_FullBody_Back"));
+	RollFullBodyMontage = RollFBFinder.Succeeded() ? RollFBFinder.Object : nullptr;
+	RollFullBodyBackMontage = RollFBBackFinder.Succeeded() ? RollFBBackFinder.Object : nullptr;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> RollClipFinder(TEXT("/Game/DynamicFalling/Animation/RM_Roll_front"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> RollBackClipFinder(TEXT("/Game/DynamicFalling/Animation/RM_Roll_back"));
+	RollClip = RollClipFinder.Succeeded() ? RollClipFinder.Object : nullptr;
+	RollBackClip = RollBackClipFinder.Succeeded() ? RollBackClipFinder.Object : nullptr;
 
 	// debug views only
 	PrimaryActorTick.bCanEverTick = true;
@@ -640,9 +656,11 @@ void ADevourCharacter::DoRoll()
 
 	// roll the way you're steering, straight back when standing still
 	FVector Dir = Move->GetLastInputVector().GetSafeNormal2D();
+	bool bBackward = false;
 	if (Dir.IsNearlyZero())
 	{
 		Dir = -GetActorForwardVector().GetSafeNormal2D();
+		bBackward = true;
 	}
 	else
 	{
@@ -671,9 +689,31 @@ void ADevourCharacter::DoRoll()
 	GetWorldTimerManager().SetTimer(RollTimer, this, &ADevourCharacter::EndRoll, RollDuration, false);
 
 	// montage length is unscaled, so fit it to the roll by hand
-	if (RollMontage && RollMontage->GetPlayLength() > 0.0f)
+	UAnimSequence* Sequence = bBackward && RollBackClip ? RollBackClip.Get() : RollClip.Get();
+	UAnimMontage* Clip = bBackward && RollBackMontage ? RollBackMontage.Get() : RollMontage.Get();
+	UAnimMontage* FullBody = bBackward && RollFullBodyBackMontage ? RollFullBodyBackMontage.Get() : RollFullBodyMontage.Get();
+	UAnimInstance* Anim = GetMesh()->GetAnimInstance();
+	if (bRollUseFullBodySlot && FullBody && Anim && FullBody->GetPlayLength() > RollClipStart)
 	{
-		PlayAnimMontage(RollMontage, RollMontage->GetPlayLength() / RollDuration);
+		// needs a FullBody slot in the anim blueprint. the montage blends out into locomotion on its own, so no snap
+		const float Rate = (FullBody->GetPlayLength() - RollClipStart) / RollDuration;
+		Anim->Montage_Play(FullBody, Rate, EMontagePlayReturnType::MontageLength, RollClipStart);
+	}
+	else if (Sequence && Sequence->GetPlayLength() > RollClipStart && !bRollClipActive)
+	{
+		// the locomotion graph would keep the legs walking, so the clip runs as the only animation until the roll ends
+		USkeletalMeshComponent* Body = GetMesh();
+		SavedAnimClass = Body->GetAnimClass();
+		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		Body->PlayAnimation(Sequence, false);
+		// the first beat is just crouching, skipping it makes the roll start the instant you press the key
+		Body->SetPosition(RollClipStart);
+		Body->SetPlayRate((Sequence->GetPlayLength() - RollClipStart) / RollDuration);
+		bRollClipActive = true;
+	}
+	else if (Clip && Clip->GetPlayLength() > 0.0f)
+	{
+		PlayAnimMontage(Clip, Clip->GetPlayLength() / RollDuration);
 	}
 }
 
@@ -685,6 +725,18 @@ void ADevourCharacter::EndRollIFrames()
 void ADevourCharacter::EndRoll()
 {
 	bRolling = false;
+	if (bRollClipActive)
+	{
+		bRollClipActive = false;
+		if (SavedAnimClass)
+		{
+			// back to the locomotion graph
+			GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+			GetMesh()->SetAnimInstanceClass(SavedAnimClass);
+			// the knight copies the mannequin's pose through the retarget, which was set up against the old anim instance. point it at the new one
+			ConfigureKnightVisual();
+		}
+	}
 	RollReadyTime = GetWorld()->GetTimeSeconds() + RollCooldown;
 }
 
@@ -863,7 +915,7 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 	GetWorldTimerManager().ClearTimer(DevourTimer);
 	GetWorldTimerManager().ClearTimer(RollTimer);
 	GetWorldTimerManager().ClearTimer(RollIFrameTimer);
-	bRolling = false;
+	EndRoll();
 	// dead is dead, the flag only matters if something revives the pawn
 	if (Health) Health->SetInvulnerable(false);
 	DevourTarget.Reset();

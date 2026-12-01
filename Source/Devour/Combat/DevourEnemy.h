@@ -6,6 +6,7 @@
 #include "DevourAberrationComponent.h"
 #include "DevourEnemyProfile.h"
 #include "DevourMeleeComponent.h"
+#include "DevourEnemyAnimComponent.h"
 #include "TimerManager.h"
 #include "DevourEnemy.generated.h"
 
@@ -115,6 +116,10 @@ protected:
 	/** elites hang around longer so there's time to reach them */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Death", meta = (ClampMin = 0, Units = "s"))
 	float EliteCorpseLifetime = 30.0f;
+
+	/** this enemy's clips and sounds. an empty set keeps the anim blueprint and ragdoll death */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Anim")
+	FDevourEnemyAnimSet AnimSet;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Hit React")
 	TObjectPtr<UAnimMontage> HitReactLight;
@@ -268,4 +273,7 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDevourHitFeedbackComponent> HitFeedback;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UDevourEnemyAnimComponent> AnimDriver;
 };

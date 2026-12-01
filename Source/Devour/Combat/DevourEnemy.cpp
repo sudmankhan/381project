@@ -8,6 +8,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/RootMotionSource.h"
 #include "UObject/ConstructorHelpers.h"
@@ -24,6 +25,7 @@ ADevourEnemy::ADevourEnemy()
 	Health->MaxHealth = 50.0f;
 	Melee = CreateDefaultSubobject<UDevourMeleeComponent>(TEXT("Melee"));
 	HitFeedback = CreateDefaultSubobject<UDevourHitFeedbackComponent>(TEXT("HitFeedback"));
+	AnimDriver = CreateDefaultSubobject<UDevourEnemyAnimComponent>(TEXT("AnimDriver"));
 
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->MaxWalkSpeed = 350.0f;
@@ -124,6 +126,8 @@ void ADevourEnemy::BeginPlay()
 	Melee->OnAttackStarted.AddDynamic(this, &ADevourEnemy::HandleAttackStarted);
 	Melee->OnSwingResolved.AddDynamic(this, &ADevourEnemy::HandleSwingEnded);
 	Melee->OnAttackCancelled.AddDynamic(this, &ADevourEnemy::HandleAttackCancelled);
+
+	AnimDriver->Init(AnimSet);
 }
 
 void ADevourEnemy::HandleAttackStarted()
@@ -137,6 +141,7 @@ void ADevourEnemy::HandleAttackStarted()
 	// the active swing, so special swings telegraph their own size
 	const FDevourMeleeAttack& Swing = Melee->GetActiveAttack();
 	const float Windup = Swing.WindupTime;
+	AnimDriver->PlayAttack(Windup + Swing.RecoveryTime);
 	if (bShowTelegraph && Windup > 0.0f)
 	{
 		ClearTelegraph();
@@ -317,6 +322,7 @@ float ADevourEnemy::ModifyIncomingDamage(float Damage, AActor* Causer)
 	}
 	LastGuardHitTime = Now;
 	GuardAbsorbed += Damage;
+	AnimDriver->PlayBlock();
 	OnGuardBlocked(Damage);
 
 	if (GuardAbsorbed >= GuardBreakDamage)
@@ -340,6 +346,7 @@ void ADevourEnemy::BreakGuard()
 	{
 		PlayAnimMontage(HitReactHeavy);
 	}
+	AnimDriver->PlayHit(true);
 	OnGuardBroken();
 }
 
@@ -361,7 +368,17 @@ void ADevourEnemy::HandleHealthChanged(UDevourHealthComponent* HealthComp, float
 		if (NewHealth > 0.0f && !bSuperArmor)
 		{
 			const bool bHeavy = -Delta >= HealthComp->MaxHealth * HeavyHitFraction;
-			if (UAnimMontage* Reaction = bHeavy ? HitReactHeavy : HitReactLight)
+			if (AnimDriver->IsActive())
+			{
+				// stagger length comes from the clip, same ask-first rule as the montage path
+				const UAnimSequence* Clip = bHeavy && AnimSet.HitHeavy ? AnimSet.HitHeavy.Get() : AnimSet.HitLight.Get();
+				ADevourEnemyAIController* AI = Cast<ADevourEnemyAIController>(GetController());
+				if (Clip && (!AI || AI->NotifyStaggered(Clip->GetPlayLength(), bHeavy)))
+				{
+					AnimDriver->PlayHit(bHeavy);
+				}
+			}
+			else if (UAnimMontage* Reaction = bHeavy ? HitReactHeavy : HitReactLight)
 			{
 				// ask first, the ai cancels a swing before the react anim takes over
 				const float ReactTime = Reaction->GetPlayLength() > 0.0f ? Reaction->GetPlayLength() : 0.3f;
@@ -434,10 +451,18 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 	// corpse shouldn't block the player
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
-	// the profile resets responses, and a ragdoll next to the player makes the camera arm slam in
-	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
-	GetMesh()->SetSimulatePhysics(true);
+	// a death clip means the body stays on the capsule and plays it, otherwise it goes ragdoll
+	if (!AnimDriver->PlayDeath())
+	{
+		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+		// the profile resets responses, and a ragdoll next to the player makes the camera arm slam in
+		GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		GetMesh()->SetSimulatePhysics(true);
+	}
+	else
+	{
+		GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 
 	// regular corpses are just cleanup, only elites can be devoured
 	const bool bElite = Tier == EDevourEnemyTier::Elite;

@@ -1,4 +1,8 @@
 #include "DevourPauseMenu.h"
+#include "DevourUIStyle.h"
+#include "Components/ButtonSlot.h"
+#include "Components/SizeBox.h"
+#include "Audio/DevourAudio.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -15,7 +19,7 @@
 
 namespace
 {
-	const FName PauseSourceName(TEXT("PauseMenu"));
+	const FName PauseMenuSource(TEXT("PauseMenu"));
 	TWeakObjectPtr<UDevourPauseMenu> ActiveMenu;
 
 	UTextBlock* MakeLabel(UWidgetTree* Tree, const TCHAR* Value, int32 Size, const FLinearColor& Color)
@@ -58,10 +62,11 @@ UDevourPauseMenu* UDevourPauseMenu::Toggle(const UObject* WorldContext)
 
 	UDevourPauseMenu* Menu = CreateWidget<UDevourPauseMenu>(PC, UDevourPauseMenu::StaticClass());
 	Menu->SetIsFocusable(true);
+	DevourAudio::Play2D(Menu, DevourAudio::ESound::UiPause);
 	Menu->AddToViewport(80);
 	ActiveMenu = Menu;
 
-	GI->PushPause(PauseSourceName);
+	GI->PushPause(PauseMenuSource);
 	FInputModeUIOnly Mode;
 	Mode.SetWidgetToFocus(Menu->TakeWidget());
 	PC->SetInputMode(Mode);
@@ -81,6 +86,8 @@ USlider* UDevourPauseMenu::AddSliderRow(UVerticalBox* Column, const TCHAR* Label
 	NameSlot->SetVerticalAlignment(VAlign_Center);
 
 	USlider* Slider = WidgetTree->ConstructWidget<USlider>();
+	Slider->SetSliderBarColor(FLinearColor(0.20f, 0.18f, 0.15f));
+	Slider->SetSliderHandleColor(DevourUI::Bone);
 	Slider->SetMinValue(Min);
 	Slider->SetMaxValue(Max);
 	Slider->SetValue(Value);
@@ -101,8 +108,17 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		Backdrop->SetVerticalAlignment(VAlign_Center);
 		WidgetTree->RootWidget = Backdrop;
 
+		USizeBox* Width = WidgetTree->ConstructWidget<USizeBox>();
+		Width->SetWidthOverride(820.0f);
+		Backdrop->SetContent(Width);
+
+		UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Panel"));
+		Panel->SetBrush(DevourUI::BoxBrush(TEXT("T_Menu_Panel"), FMargin(0.13f, 0.19f)));
+		Panel->SetPadding(FMargin(110.0f, 64.0f));
+		Width->AddChild(Panel);
+
 		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-		Backdrop->SetContent(Column);
+		Panel->SetContent(Column);
 
 		UTextBlock* Title = MakeLabel(WidgetTree, TEXT("PAUSED"), 56, FLinearColor(0.91f, 0.87f, 0.76f));
 		Column->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
@@ -125,7 +141,13 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		auto AddButton = [this, Column](const TCHAR* Text) -> UButton*
 		{
 			UButton* Button = WidgetTree->ConstructWidget<UButton>();
-			Button->AddChild(MakeLabel(WidgetTree, Text, 24, FLinearColor(0.91f, 0.87f, 0.76f)));
+			if (UButtonSlot* Content = Cast<UButtonSlot>(Button->AddChild(MakeLabel(WidgetTree, Text, 24, DevourUI::Bone))))
+			{
+				Content->SetPadding(FMargin(48.0f, 20.0f));
+			}
+			DevourUI::StyleButton(Button);
+			Button->OnHovered.AddDynamic(this, &UDevourPauseMenu::PlayHover);
+			Button->OnClicked.AddDynamic(this, &UDevourPauseMenu::PlayClick);
 			UVerticalBoxSlot* ButtonSlot = Column->AddChildToVerticalBox(Button);
 			ButtonSlot->SetPadding(FMargin(0.0f, 6.0f));
 			ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -140,6 +162,16 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		HintSlot->SetPadding(FMargin(0.0f, 18.0f, 0.0f, 0.0f));
 	}
 	return Super::RebuildWidget();
+}
+
+void UDevourPauseMenu::PlayHover()
+{
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiHover);
+}
+
+void UDevourPauseMenu::PlayClick()
+{
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiClick);
 }
 
 void UDevourPauseMenu::OnMasterChanged(float Value)
@@ -180,6 +212,7 @@ void UDevourPauseMenu::Close()
 		return;
 	}
 	bClosed = true;
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiPause);
 	RemoveFromParent();
 }
 
@@ -213,7 +246,7 @@ void UDevourPauseMenu::NativeDestruct()
 	}
 	if (UDevourGameInstance* GI = GetGI(this))
 	{
-		GI->PopPause(PauseSourceName);
+		GI->PopPause(PauseMenuSource);
 	}
 	if (APlayerController* PC = GetOwningPlayer())
 	{

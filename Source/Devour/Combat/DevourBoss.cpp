@@ -3,6 +3,9 @@
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
 #include "DevourGroundMarker.h"
+#include "Audio/DevourAudio.h"
+#include "Audio/DevourMusicComponent.h"
+#include "DevourGameMode.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -20,7 +23,7 @@ ADevourBoss::ADevourBoss()
 {
 	// hand tuned numbers, the class table is for the regular and elite crowd
 	bApplyClassProfile = false;
-	SetUndodgeableAuto(true);
+	SetPacedAuto(true);
 	AIControllerClass = ADevourBossAIController::StaticClass();
 
 	GetHealth()->MaxHealth = 2000.0f;
@@ -33,51 +36,42 @@ ADevourBoss::ADevourBoss()
 	Attack.WindupTime = 0.8f;
 	Attack.RecoveryTime = 0.8f;
 
-	FDevourBossPattern Combo;
-	Combo.Type = EDevourBossPattern::Combo;
-	Combo.MaxRange = 380.0f;
-	Combo.Cooldown = 5.0f;
+	const auto Range = [](EDevourBossPattern Type, float MaxRange)
+	{
+		FDevourBossPattern Pattern;
+		Pattern.Type = Type;
+		Pattern.MaxRange = MaxRange;
+		return Pattern;
+	};
+	// 6000 is anywhere in the room
+	Patterns = {
+		Range(EDevourBossPattern::Combo, 380.0f),
+		Range(EDevourBossPattern::GroundSlam, 450.0f),
+		Range(EDevourBossPattern::Spin, 500.0f),
+		Range(EDevourBossPattern::LeapSlam, 1800.0f),
+		Range(EDevourBossPattern::SummonAdds, 6000.0f),
+		Range(EDevourBossPattern::RaiseWalls, 6000.0f),
+		Range(EDevourBossPattern::Laser360, 6000.0f),
+	};
 
-	FDevourBossPattern Slam;
-	Slam.Type = EDevourBossPattern::GroundSlam;
-	Slam.MaxRange = 450.0f;
-	Slam.Cooldown = 9.0f;
+	PhaseOneOrder = {
+		EDevourBossPattern::Combo,
+		EDevourBossPattern::GroundSlam,
+		EDevourBossPattern::LeapSlam,
+		EDevourBossPattern::Spin,
+		EDevourBossPattern::SummonAdds,
+	};
+	// opens with the walls so there is cover for the laser right after
+	PhaseTwoOrder = {
+		EDevourBossPattern::RaiseWalls,
+		EDevourBossPattern::Laser360,
+		EDevourBossPattern::LeapSlam,
+		EDevourBossPattern::Combo,
+		EDevourBossPattern::GroundSlam,
+		EDevourBossPattern::Spin,
+		EDevourBossPattern::SummonAdds,
+	};
 
-	FDevourBossPattern Spin;
-	Spin.Type = EDevourBossPattern::Spin;
-	Spin.MaxRange = 500.0f;
-	Spin.Cooldown = 12.0f;
-
-	// gap closer, only from a distance so it doesn't replace the melee moves
-	FDevourBossPattern Leap;
-	Leap.Type = EDevourBossPattern::LeapSlam;
-	Leap.MinRange = 550.0f;
-	Leap.MaxRange = 1800.0f;
-	Leap.Cooldown = 14.0f;
-
-	// usable from anywhere, capped by how many adds are still alive
-	FDevourBossPattern Summon;
-	Summon.Type = EDevourBossPattern::SummonAdds;
-	Summon.MaxRange = 6000.0f;
-	Summon.Cooldown = 30.0f;
-	Summon.Weight = 0.7f;
-
-	// the two phase two moves, anywhere in the room
-	FDevourBossPattern WallsMove;
-	WallsMove.Type = EDevourBossPattern::RaiseWalls;
-	WallsMove.MinPhase = 2;
-	WallsMove.MaxRange = 6000.0f;
-	WallsMove.Cooldown = 40.0f;
-	WallsMove.Weight = 0.8f;
-
-	FDevourBossPattern Laser;
-	Laser.Type = EDevourBossPattern::Laser360;
-	Laser.MinPhase = 2;
-	Laser.MaxRange = 6000.0f;
-	Laser.Cooldown = 25.0f;
-	Laser.Weight = 1.2f;
-
-	Patterns = { Combo, Slam, Spin, Leap, Summon, WallsMove, Laser };
 	AddClass = ADevourEnemy::StaticClass();
 }
 
@@ -89,7 +83,7 @@ void ADevourBoss::BeginPlay()
 
 	GetHealth()->OnHealthChanged.AddDynamic(this, &ADevourBoss::HandleBossHealth);
 	GetHealth()->OnDeath.AddDynamic(this, &ADevourBoss::HandleBossDeath);
-	// the boss has no guard, so the damage slot is free for the weak points
+	// the boss has no guard, so the damage slot is free for the weak point
 	GetHealth()->DamageModifier.BindUObject(this, &ADevourBoss::ModifyBossDamage);
 }
 
@@ -99,7 +93,6 @@ void ADevourBoss::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(SpinTimer);
 	GetWorldTimerManager().ClearTimer(ChargeTimer);
 	GetWorldTimerManager().ClearTimer(LaserTimer);
-	GetWorldTimerManager().ClearTimer(ExposedTimer);
 	ClearWalls();
 	if (AActor* Marker = LaserMarker.Get())
 	{
@@ -126,6 +119,8 @@ void ADevourBoss::HandleBossHealth(UDevourHealthComponent* HealthComp, float New
 
 void ADevourBoss::HandleBossDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
+	DevourAudio::StopAllLoops(this, 0.2f);
+	DevourAudio::Play2D(this, DevourAudio::ESound::BossDeath);
 	// a half finished spin must not keep hitting from a corpse
 	bDead = true;
 	bPatternActive = false;
@@ -135,7 +130,7 @@ void ADevourBoss::HandleBossDeath(UDevourHealthComponent* HealthComp, AActor* Ki
 	GetMesh()->SetOverlayMaterial(nullptr);
 	GetCharacterMovement()->RemoveRootMotionSource(TEXT("DevourBossLeap"));
 	GetWorldTimerManager().ClearTimer(LaserTimer);
-	GetWorldTimerManager().ClearTimer(ExposedTimer);
+	StopSpinning();
 	if (AActor* Marker = LaserMarker.Get())
 	{
 		Marker->Destroy();
@@ -167,8 +162,15 @@ int32 ADevourBoss::CountLivingAdds()
 void ADevourBoss::EnterPhaseTwo()
 {
 	Phase = 2;
+	OrderStep = 0;
 	GetCharacterMovement()->MaxWalkSpeed *= PhaseTwoSpeedMultiplier;
 	ShowLabel(TEXT("PHASE 2"), 2.0f);
+	DevourAudio::Play2D(this, DevourAudio::ESound::BossMaskShatter);
+	DevourAudio::Play2D(this, DevourAudio::ESound::BossEnrage);
+	if (const ADevourGameMode* Mode = Cast<ADevourGameMode>(GetWorld()->GetAuthGameMode()); Mode && Mode->Music)
+	{
+		Mode->Music->SetBossPhase(2);
+	}
 	OnPhaseChanged(Phase);
 }
 
@@ -215,53 +217,27 @@ bool ADevourBoss::TryStartPattern(float DistanceToTarget)
 		return false;
 	}
 
-	TArray<int32> Candidates;
-	float TotalWeight = 0.0f;
-	for (int32 Index = 0; Index < Patterns.Num(); ++Index)
+	const TArray<EDevourBossPattern>& Order = Phase >= 2 ? PhaseTwoOrder : PhaseOneOrder;
+	for (int32 Tried = 0; Tried < Order.Num(); ++Tried)
 	{
-		const FDevourBossPattern& Pattern = Patterns[Index];
-		if (Pattern.MinPhase > Phase || Pattern.Weight <= 0.0f || DistanceToTarget < Pattern.MinRange || DistanceToTarget > Pattern.MaxRange)
+		const EDevourBossPattern Next = Order[OrderStep % Order.Num()];
+		// a summon with the room already full is passed over, waiting on it would stall the whole order
+		if (Next == EDevourBossPattern::SummonAdds && (!AddClass || CountLivingAdds() + AddsPerSummon > MaxLivingAdds))
 		{
+			++OrderStep;
 			continue;
 		}
-		const double* Ready = ReadyTime.Find(Pattern.Type);
-		if (Ready && Now < *Ready)
+		const FDevourBossPattern* Entry = Patterns.FindByPredicate([Next](const FDevourBossPattern& Pattern) { return Pattern.Type == Next; });
+		// too far for the next move: hold the order and keep chasing
+		if (Entry && DistanceToTarget > Entry->MaxRange)
 		{
-			continue;
+			return false;
 		}
-		if (Pattern.Type == EDevourBossPattern::SummonAdds && (!AddClass || CountLivingAdds() + AddsPerSummon > MaxLivingAdds))
-		{
-			continue;
-		}
-		// no repeating the same move back to back unless it's all there is
-		if (Patterns.Num() > 1 && static_cast<int32>(Pattern.Type) == LastPattern)
-		{
-			continue;
-		}
-		Candidates.Add(Index);
-		TotalWeight += Pattern.Weight;
+		++OrderStep;
+		RunPattern(Next);
+		return true;
 	}
-	if (Candidates.IsEmpty())
-	{
-		return false;
-	}
-
-	float Roll = FMath::FRandRange(0.0f, TotalWeight);
-	int32 Picked = Candidates.Last();
-	for (const int32 Index : Candidates)
-	{
-		Roll -= Patterns[Index].Weight;
-		if (Roll <= 0.0f)
-		{
-			Picked = Index;
-			break;
-		}
-	}
-
-	const FDevourBossPattern& Chosen = Patterns[Picked];
-	ReadyTime.Add(Chosen.Type, Now + Chosen.Cooldown * CooldownScale());
-	RunPattern(Chosen.Type);
-	return true;
+	return false;
 }
 
 bool ADevourBoss::ForcePattern(EDevourBossPattern Type)
@@ -276,9 +252,10 @@ bool ADevourBoss::ForcePattern(EDevourBossPattern Type)
 
 void ADevourBoss::RunPattern(EDevourBossPattern Type)
 {
-	LastPattern = static_cast<int32>(Type);
+	LastPattern = Type;
 	bPatternActive = true;
 	OnPatternStarted(Type);
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossWindup);
 
 	switch (Type)
 	{
@@ -297,7 +274,7 @@ void ADevourBoss::FinishPattern()
 	bPatternActive = false;
 	if (const UWorld* World = GetWorld())
 	{
-		NextPatternTime = World->GetTimeSeconds() + PatternGap * CooldownScale();
+		NextPatternTime = World->GetTimeSeconds() + PatternGap * GapScale();
 	}
 }
 
@@ -376,9 +353,9 @@ void ADevourBoss::RunComboSwing()
 
 	FaceTarget();
 	const bool bLast = ComboStep >= ComboSwings - 1;
-	FDevourMeleeAttack Swing = MeleeComp->Attack;
+	FDevourMeleeAttack Swing = BuildAutoAttack();
 	Swing.Damage *= ComboDamage;
-	Swing.WindupTime = ComboWindup;
+	Swing.WindupTime = FMath::Max(ComboWindup, GetMinTelegraphTime());
 	Swing.RecoveryTime = bLast ? ComboFinisherRecovery : ComboSwingRecovery;
 	if (!MeleeComp->TryAttackWith(Swing))
 	{
@@ -402,11 +379,14 @@ void ADevourBoss::BeginGroundSlam()
 {
 	FaceTarget();
 	ShowLabel(TEXT("GROUND SLAM"), SlamWindup + SlamRecovery);
+	PlayEnemyClip(SlamRaiseClip, SlamWindup);
 
 	// the melee sphere can't do a lane, so the slam is its own box overlap and its own marker
 	UWorld* World = GetWorld();
 	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
 	const FVector Center = GetActorLocation() + Forward * SlamLength * 0.5f;
+	SlamCenter = Center;
+	SlamYaw = Forward.Rotation().Yaw;
 	const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -426,17 +406,15 @@ void ADevourBoss::SlamHit()
 		FinishPattern();
 		return;
 	}
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossImpact);
 
-	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
-	const FVector Center = GetActorLocation() + Forward * SlamLength * 0.5f;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourBossSlam), false, this);
 	TArray<FOverlapResult> Overlaps;
-	World->OverlapMultiByObjectType(Overlaps, Center, FRotator(0.0f, Forward.Rotation().Yaw, 0.0f).Quaternion(),
+	World->OverlapMultiByObjectType(Overlaps, SlamCenter, FRotator(0.0f, SlamYaw, 0.0f).Quaternion(),
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(FVector(SlamLength * 0.5f, SlamWidth * 0.5f, 200.0f)), Params);
 
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SlamDamage);
-	// the slam leaves it open, that's the reward for dodging it
-	ExposeCore(ExposedTime);
+	PlayEnemyClip(SlamRecoverClip, SlamRecovery);
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, SlamRecovery, false);
 }
 
@@ -457,17 +435,33 @@ void ADevourBoss::StartSpinning()
 	}
 	SpinElapsed = 0.0f;
 	SpinNextHit = 0.0f;
+	DevourAudio::StartLoop(this, DevourAudio::ESound::BossSpin);
 	ShowLabel(TEXT("SPIN"), SpinDuration);
-	// ring stays up for the whole spin so the danger zone stays readable
-	SpawnRing(SpinRadius, SpinDuration);
-	GetWorldTimerManager().SetTimer(SpinTimer, this, &ADevourBoss::TickSpin, 0.05f, true);
+	// ring stays up for the whole spin and travels with the boss, so the danger zone stays readable
+	SpinMarker = SpawnRing(SpinRadius, SpinDuration);
+
+	// the spin owns the facing, neither the path following nor the controller may turn it back
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	bSpinning = true;
+	bSpinSavedOrient = Movement->bOrientRotationToMovement;
+	bSpinSavedControllerYaw = bUseControllerRotationYaw;
+	Movement->bOrientRotationToMovement = false;
+	bUseControllerRotationYaw = false;
+	// multiplied and later divided, so a phase change mid spin keeps its own boost
+	Movement->MaxWalkSpeed *= SpinSpeedMultiplier;
+	GetWorldTimerManager().SetTimer(SpinTimer, this, &ADevourBoss::TickSpin, 1.0f / 60.0f, true);
 }
 
 void ADevourBoss::TickSpin()
 {
-	constexpr float Step = 0.05f;
+	constexpr float Step = 1.0f / 60.0f;
 	SpinElapsed += Step;
-	AddActorWorldRotation(FRotator(0.0f, 1080.0f / SpinDuration * Step, 0.0f));
+	AddActorWorldRotation(FRotator(0.0f, 360.0f * SpinRevsPerSecond * Step, 0.0f));
+	if (ADevourGroundMarker* Marker = SpinMarker.Get())
+	{
+		const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
+		Marker->SetPlacement(FVector(GetActorLocation().X, GetActorLocation().Y, GroundZ), 0.0f);
+	}
 
 	if (SpinElapsed >= SpinNextHit)
 	{
@@ -477,9 +471,31 @@ void ADevourBoss::TickSpin()
 	if (SpinElapsed >= SpinDuration)
 	{
 		GetWorldTimerManager().ClearTimer(SpinTimer);
+		StopSpinning();
+		DevourAudio::StopLoop(this, DevourAudio::ESound::BossSpin, 0.4f);
 		// dizzy for a moment, that's the opening
 		GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, 0.8f, false);
 	}
+}
+
+void ADevourBoss::StopSpinning()
+{
+	if (!bSpinning)
+	{
+		return;
+	}
+	bSpinning = false;
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->MaxWalkSpeed /= SpinSpeedMultiplier;
+	Movement->bOrientRotationToMovement = bSpinSavedOrient;
+	bUseControllerRotationYaw = bSpinSavedControllerYaw;
+	// stops dead so the dizzy moment is a real opening
+	Movement->StopMovementImmediately();
+	if (AActor* Marker = SpinMarker.Get())
+	{
+		Marker->Destroy();
+	}
+	SpinMarker.Reset();
 }
 
 void ADevourBoss::SpinHit()
@@ -495,7 +511,6 @@ void ADevourBoss::SpinHit()
 	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(SpinRadius), Params);
 
-	// zero direction means knockback pushes away from the boss
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SpinDamage);
 }
 
@@ -517,6 +532,7 @@ void ADevourBoss::BeginLeapSlam()
 		return;
 	}
 	ShowLabel(TEXT("LEAP - MOVE!"), LeapWindup + LeapAirTime);
+	PlayEnemyClip(LeapWindupClip, LeapWindup);
 	SpawnRing(LeapRadius, LeapWindup + LeapAirTime, &LeapTarget);
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::LeapJump, LeapWindup, false);
 }
@@ -546,6 +562,7 @@ void ADevourBoss::LeapJump()
 	Jump->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::ClampVelocity;
 	Jump->FinishVelocityParams.ClampVelocity = 0.0f;
 	GetCharacterMovement()->ApplyRootMotionSource(Jump);
+	PlayEnemyClip(LeapAirClip, LeapAirTime + 0.05f);
 
 	ShowLabel(TEXT("LEAP"), LeapAirTime + LeapRecovery);
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::LeapLand, LeapAirTime + 0.05f, false);
@@ -562,9 +579,11 @@ void ADevourBoss::LeapLand()
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourBossLeap), false, this);
 	TArray<FOverlapResult> Overlaps;
-	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity,
+	World->OverlapMultiByObjectType(Overlaps, FVector(LeapTarget.X, LeapTarget.Y, GetActorLocation().Z), FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(LeapRadius), Params);
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossImpact);
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * LeapDamage);
+	PlayEnemyClip(LeapLandClip, LeapRecovery);
 
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, LeapRecovery, false);
 }
@@ -573,6 +592,7 @@ void ADevourBoss::BeginSummon()
 {
 	FaceTarget();
 	ShowLabel(TEXT("SUMMON"), SummonWindup + SummonRecovery);
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossSummon);
 	// same glow as the combo charge, in a different color so it doesn't read as an attack
 	static UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
 	if (GlowBase)
@@ -599,7 +619,8 @@ void ADevourBoss::SummonSpawn()
 	}
 
 	const int32 Count = AddsPerSummon + (Phase >= 2 ? PhaseTwoExtraAdds : 0);
-	const float StartYaw = FMath::FRandRange(0.0f, 360.0f);
+	// off the boss's facing, so the adds show up in the same places every time
+	const float StartYaw = GetActorRotation().Yaw + 90.0f;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 	for (int32 i = 0; i < Count; ++i)
@@ -638,19 +659,21 @@ bool ADevourBoss::ProjectToNav(const FVector& Desired, FVector& Out, float Exten
 	return true;
 }
 
-void ADevourBoss::SpawnRing(float Radius, float Lifetime, const FVector* Center)
+ADevourGroundMarker* ADevourBoss::SpawnRing(float Radius, float Lifetime, const FVector* Center)
 {
 	UWorld* World = GetWorld();
 	if (!World)
 	{
-		return;
+		return nullptr;
 	}
 	const FVector At = Center ? *Center : GetActorLocation();
 	const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (ADevourGroundMarker* Marker = World->SpawnActor<ADevourGroundMarker>(FVector(At.X, At.Y, GroundZ), FRotator::ZeroRotator, Params))
+	ADevourGroundMarker* Marker = World->SpawnActor<ADevourGroundMarker>(FVector(At.X, At.Y, GroundZ), FRotator::ZeroRotator, Params);
+	if (Marker)
 	{
 		Marker->Setup(EDevourMarkerShape::Disc, FVector2D(Radius * 2.0f, 0.0f), TelegraphStartColor, TelegraphEndColor, Lifetime);
 	}
+	return Marker;
 }

@@ -50,4 +50,5 @@ private:
 	float Age = 0.0f;
 	bool PromptShown = false;
 	bool bRespawning = false;
+	bool bArtTint = false;
 };

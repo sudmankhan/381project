@@ -26,6 +26,11 @@ protected:
 	/** a level has begun: remember the progression so a death reload can roll back to it */
 	virtual void BeginPlay() override;
 
+	/** a random far off sound from a random direction, then schedules the next one */
+	void PlayStinger();
+
+	FTimerHandle StingerTimer;
+
 public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Waves")

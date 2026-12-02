@@ -1,4 +1,7 @@
 #include "DevourLoreCard.h"
+#include "DevourUIStyle.h"
+#include "Components/SizeBox.h"
+#include "Audio/DevourAudio.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/TextBlock.h"
@@ -12,9 +15,9 @@
 
 namespace
 {
-	const FName PauseSourceName(TEXT("LoreCard"));
+	const FName LorePauseSource(TEXT("LoreCard"));
 
-	UTextBlock* MakeText(UWidgetTree* Tree, FName Name, int32 Size, const FLinearColor& Color)
+	UTextBlock* MakeLoreText(UWidgetTree* Tree, FName Name, int32 Size, const FLinearColor& Color)
 	{
 		UTextBlock* Label = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
 		FSlateFontInfo Font = Label->GetFont();
@@ -23,6 +26,8 @@ namespace
 		Label->SetColorAndOpacity(FSlateColor(Color));
 		Label->SetJustification(ETextJustify::Center);
 		Label->SetAutoWrapText(true);
+		Label->SetShadowOffset(FVector2D(1.0f, 2.0f));
+		Label->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
 		return Label;
 	}
 
@@ -33,7 +38,7 @@ namespace
 		FText Line;
 	};
 	TArray<FQueuedCard> CardQueue;
-	TWeakObjectPtr<UDevourLoreCard> ActiveCard;
+	TWeakObjectPtr<UDevourLoreCard> ActiveLoreCard;
 }
 
 UDevourLoreCard* UDevourLoreCard::ShowToast(const UObject* WorldContext, const FText& Title, const FText& Line, float Duration)
@@ -45,6 +50,7 @@ UDevourLoreCard* UDevourLoreCard::ShowToast(const UObject* WorldContext, const F
 	}
 	UDevourLoreCard* Card = CreateWidget<UDevourLoreCard>(PC, UDevourLoreCard::StaticClass());
 	Card->Setup(Title, Line, Duration, false);
+	DevourAudio::Play2D(WorldContext, DevourAudio::ESound::UiLoreOpen, 0.4f);
 	// below the death screen and the pause menu, above the hud
 	Card->AddToViewport(50);
 	return Card;
@@ -57,7 +63,7 @@ UDevourLoreCard* UDevourLoreCard::ShowCard(const UObject* WorldContext, const FT
 	{
 		return nullptr;
 	}
-	if (ActiveCard.IsValid())
+	if (ActiveLoreCard.IsValid())
 	{
 		CardQueue.Add({ Title, Line });
 		return nullptr;
@@ -66,11 +72,11 @@ UDevourLoreCard* UDevourLoreCard::ShowCard(const UObject* WorldContext, const FT
 	UDevourLoreCard* Card = CreateWidget<UDevourLoreCard>(PC, UDevourLoreCard::StaticClass());
 	Card->Setup(Title, Line, 0.0f, true);
 	Card->AddToViewport(60);
-	ActiveCard = Card;
+	ActiveLoreCard = Card;
 
 	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(PC->GetGameInstance()))
 	{
-		GI->PushPause(PauseSourceName);
+		GI->PushPause(LorePauseSource);
 	}
 	FInputModeUIOnly Mode;
 	Mode.SetWidgetToFocus(Card->TakeWidget());
@@ -83,6 +89,10 @@ void UDevourLoreCard::Setup(const FText& InTitle, const FText& InLine, float InD
 {
 	Duration = FMath::Max(InDuration, 0.5f);
 	bPausing = bInPausing;
+	if (bInPausing)
+	{
+		DevourAudio::Play2D(this, DevourAudio::ESound::UiLoreOpen);
+	}
 	SetIsFocusable(bInPausing);
 	// the widget tree is built in RebuildWidget, so keep the text until then
 	if (TitleText) TitleText->SetText(InTitle);
@@ -97,29 +107,51 @@ TSharedRef<SWidget> UDevourLoreCard::RebuildWidget()
 	{
 		// a pausing card dims the whole screen, a toast is just text near the top
 		Backdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Backdrop"));
-		Backdrop->SetBrush(FSlateColorBrush(FLinearColor::White));
+		bArtBackdrop = bPausing && DevourUI::Texture(TEXT("T_Lore_Backdrop"));
+		Backdrop->SetBrush(bArtBackdrop
+			? DevourUI::ImageBrush(TEXT("T_Lore_Backdrop"), FVector2D(1920.0f, 1072.0f))
+			: FSlateBrush(FSlateColorBrush(FLinearColor::White)));
 		Backdrop->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
 		Backdrop->SetHorizontalAlignment(HAlign_Center);
 		Backdrop->SetVerticalAlignment(bPausing ? VAlign_Center : VAlign_Top);
 		Backdrop->SetPadding(bPausing ? FMargin(0.0f) : FMargin(0.0f, 140.0f, 0.0f, 0.0f));
 		WidgetTree->RootWidget = Backdrop;
 
+		// a card or a slim strip around the text, at a fixed width so long lines wrap inside the frame
+		USizeBox* Width = WidgetTree->ConstructWidget<USizeBox>();
+		Width->SetWidthOverride(bPausing ? 1100.0f : 960.0f);
+		if (bPausing)
+		{
+			Width->SetMinDesiredHeight(520.0f);
+		}
+		Backdrop->SetContent(Width);
+
+		UBorder* Frame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Frame"));
+		Frame->SetBrush(bPausing
+			? DevourUI::BoxBrush(TEXT("T_Lore_Card_Frame"), FMargin(0.09f, 0.2f))
+			: DevourUI::BoxBrush(TEXT("T_Lore_Toast_Frame"), FMargin(0.07f, 0.16f)));
+		Frame->SetPadding(bPausing ? FMargin(80.0f, 56.0f) : FMargin(104.0f, 22.0f, 104.0f, 34.0f));
+		Frame->SetVerticalAlignment(VAlign_Center);
+		Width->AddChild(Frame);
+
 		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-		Backdrop->SetContent(Column);
+		Frame->SetContent(Column);
 
-		TitleText = MakeText(WidgetTree, TEXT("Title"), bPausing ? 56 : 40, FLinearColor(0.91f, 0.87f, 0.76f));
+		TitleText = MakeLoreText(WidgetTree, TEXT("Title"), bPausing ? 56 : 40, FLinearColor(0.91f, 0.87f, 0.76f));
 		TitleText->SetText(PendingTitle);
-		Column->AddChildToVerticalBox(TitleText)->SetHorizontalAlignment(HAlign_Center);
+		// threat and devour lines have no title, so don't leave a blank row above them
+		TitleText->SetVisibility(PendingTitle.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		Column->AddChildToVerticalBox(TitleText)->SetHorizontalAlignment(HAlign_Fill);
 
-		LineText = MakeText(WidgetTree, TEXT("Line"), bPausing ? 24 : 20, FLinearColor(0.72f, 0.68f, 0.60f));
+		LineText = MakeLoreText(WidgetTree, TEXT("Line"), bPausing ? 24 : 20, FLinearColor(0.72f, 0.68f, 0.60f));
 		LineText->SetText(PendingLine);
 		UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(LineText);
-		LineSlot->SetHorizontalAlignment(HAlign_Center);
-		LineSlot->SetPadding(FMargin(40.0f, 14.0f, 40.0f, 0.0f));
+		LineSlot->SetHorizontalAlignment(HAlign_Fill);
+		LineSlot->SetPadding(FMargin(0.0f, PendingTitle.IsEmpty() ? 0.0f : 14.0f, 0.0f, 0.0f));
 
 		if (bPausing)
 		{
-			HintText = MakeText(WidgetTree, TEXT("Hint"), 14, FLinearColor(0.52f, 0.50f, 0.46f));
+			HintText = MakeLoreText(WidgetTree, TEXT("Hint"), 14, FLinearColor(0.52f, 0.50f, 0.46f));
 			HintText->SetText(NSLOCTEXT("DevourLore", "Continue", "Press any key to continue"));
 			HintText->SetRenderOpacity(0.0f);
 			UVerticalBoxSlot* HintSlot = Column->AddChildToVerticalBox(HintText);
@@ -141,7 +173,8 @@ void UDevourLoreCard::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	if (bPausing)
 	{
 		SetRenderOpacity(FMath::Clamp(Age / FadeTime, 0.0f, 1.0f));
-		if (Backdrop) Backdrop->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f * FMath::Clamp(Age / FadeTime, 0.0f, 1.0f)));
+		const float Dim = FMath::Clamp(Age / FadeTime, 0.0f, 1.0f);
+		if (Backdrop) Backdrop->SetBrushColor(bArtBackdrop ? FLinearColor(1.0f, 1.0f, 1.0f, 0.88f * Dim) : FLinearColor(0.0f, 0.0f, 0.0f, 0.6f * Dim));
 		if (HintText) HintText->SetRenderOpacity(Age > InputDelay + 0.6f ? 0.5f + 0.5f * FMath::Sin(Age * 3.0f) : 0.0f);
 		return;
 	}
@@ -183,6 +216,10 @@ void UDevourLoreCard::Dismiss()
 		return;
 	}
 	bDismissed = true;
+	if (bPausing)
+	{
+		DevourAudio::Play2D(this, DevourAudio::ESound::UiLoreClose);
+	}
 	RemoveFromParent();
 }
 
@@ -203,9 +240,9 @@ void UDevourLoreCard::NativeDestruct()
 	}
 	APlayerController* PC = GetOwningPlayer();
 	UDevourGameInstance* GI = PC ? Cast<UDevourGameInstance>(PC->GetGameInstance()) : nullptr;
-	if (ActiveCard.Get() == this)
+	if (ActiveLoreCard.Get() == this)
 	{
-		ActiveCard.Reset();
+		ActiveLoreCard.Reset();
 	}
 	if (PC && CardQueue.Num() > 0)
 	{
@@ -215,9 +252,9 @@ void UDevourLoreCard::NativeDestruct()
 	}
 	if (GI)
 	{
-		GI->PopPause(PauseSourceName);
+		GI->PopPause(LorePauseSource);
 	}
-	if (PC && !ActiveCard.IsValid())
+	if (PC && !ActiveLoreCard.IsValid())
 	{
 		PC->SetInputMode(FInputModeGameOnly());
 		PC->bShowMouseCursor = false;

@@ -61,7 +61,7 @@ namespace
 
 	FDevourEnemyClassProfile MakeBulwark()
 	{
-		// immune from the front, flank it. the only class that knocks back
+		// blocks one frontal attack, then its guard is down for a few seconds. flank it or wait it out. the only class that knocks back
 		FDevourEnemyClassProfile P;
 		P.Health = 1.5f;
 		P.Damage = 1.0f;

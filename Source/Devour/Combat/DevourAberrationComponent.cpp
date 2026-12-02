@@ -4,6 +4,7 @@
 #include "DevourProgressionComponent.h"
 #include "DevourGroundMarker.h"
 #include "Core/DevourGameInstance.h"
+#include "Audio/DevourAudio.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
@@ -106,6 +107,10 @@ void UDevourAberrationComponent::Equip(EDevourAberration Aberration)
 		{
 			GI->EquippedAberration = Equipped;
 		}
+		if (DevourAudio::Classify(GetOwner()) == DevourAudio::EKind::Player)
+		{
+			DevourAudio::Play2D(this, DevourAudio::ESound::AberEquip);
+		}
 		OnEquipped.Broadcast(Equipped);
 	}
 }
@@ -122,6 +127,11 @@ bool UDevourAberrationComponent::TryActivate()
 	const FDevourAberrationData* Data = GetEquippedData();
 	if (!Data || GetCooldownRemaining(Equipped) > 0.0f)
 	{
+		// pressed too early, a dull click so the player knows it was heard
+		if (Data && DevourAudio::Classify(Owner) == DevourAudio::EKind::Player)
+		{
+			DevourAudio::Play2D(this, DevourAudio::ESound::DevourDenied);
+		}
 		return false;
 	}
 
@@ -130,10 +140,17 @@ bool UDevourAberrationComponent::TryActivate()
 		return false;
 	}
 
-	// swing and aberration would fight over the same animation slot
-	if (const UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>(); Melee && Melee->IsAttacking())
+	// swing and aberration would fight over the same animation slot. carapace is the way out of a crowd,
+	// so it wins: it drops the swing instead of waiting for it
+	UDevourMeleeComponent* Swing = Owner->FindComponentByClass<UDevourMeleeComponent>();
+	if (Swing && Swing->IsAttacking())
 	{
-		return false;
+		if (Equipped != EDevourAberration::Carapace)
+		{
+			return false;
+		}
+		// every other refusal is above this, so a press that does nothing never costs the swing
+		Swing->CancelAttack();
 	}
 
 	// class kills grow the matching aberration, read once here
@@ -191,6 +208,14 @@ bool UDevourAberrationComponent::TryActivate()
 	}
 
 	ApplyBuffs();
+	switch (Equipped)
+	{
+	case EDevourAberration::Cleave:    DevourAudio::PlayFrom(Owner, DevourAudio::ESound::AberCleave); break;
+	case EDevourAberration::Feast:     DevourAudio::PlayFrom(Owner, DevourAudio::ESound::AberFeast); break;
+	case EDevourAberration::Quake:     DevourAudio::PlayFrom(Owner, DevourAudio::ESound::AberQuake); break;
+	case EDevourAberration::Carapace:  DevourAudio::PlayFrom(Owner, DevourAudio::ESound::AberCarapace); break;
+	default: break;
+	}
 	OnActivated.Broadcast(Equipped);
 	return true;
 }

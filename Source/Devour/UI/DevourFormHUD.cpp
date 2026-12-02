@@ -1,4 +1,5 @@
 #include "DevourFormHUD.h"
+#include "Audio/DevourAudio.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -328,6 +329,7 @@ void UDevourFormHUD::HandleRankUp(EDevourForm EnemyClass, int32 NewRank)
 	RankBanner->SetText(FText::Format(NSLOCTEXT("DevourHUD", "RankUp", "{0} RANK {1}"), Name.ToUpper(), FText::AsNumber(NewRank)));
 	RankBanner->SetVisibility(ESlateVisibility::HitTestInvisible);
 	RankBannerAge = 0.0f;
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiBanner);
 	bRankBannerActive = true;
 }
 
@@ -369,6 +371,7 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 			{
 				TrackedBoss = *It;
 				UDevourLoreCard::ShowToast(this, DevourLore::GetBossTitle(), DevourLore::GetBossIntroLine(), 5.0f);
+				DevourAudio::Play2D(this, DevourAudio::ESound::BossIntro);
 				SetBossMusic(true);
 				break;
 			}
@@ -418,6 +421,7 @@ void UDevourFormHUD::ShowBossBanner(const FText& Message, const FLinearColor& Co
 {
 	if (!BossBanner) return;
 	BossBanner->SetText(Message);
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiBanner);
 	BossBanner->SetColorAndOpacity(FSlateColor(Color));
 	BossBannerAge = 0.0f;
 	BossBanner->SetRenderOpacity(1.0f);

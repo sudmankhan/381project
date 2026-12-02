@@ -8,6 +8,7 @@
 class UWidgetSwitcher;
 class UVerticalBox;
 class UTextBlock;
+class USizeBox;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourLevelChosen, int32, LevelIndex);
 
@@ -50,6 +51,10 @@ private:
 	UTextBlock* MakeText(const FText& Text, int32 Size);
 	UButton* MakeButton(const FText& Label);
 	void AddCentered(UVerticalBox* Box, UWidget* Child, float BottomPad);
+	USizeBox* Sized(UWidget* Child, float Width, float Height);
+	// wraps a page in the framed menu panel
+	UWidget* MakePanel(UWidget* Child);
+	void AddPage(UWidget* Page, EHorizontalAlignment Align, const FMargin& PagePadding);
 
 	// rebuilds the buttons from the game instance catalog
 	void RefreshLevelList();
@@ -62,6 +67,12 @@ private:
 
 	UFUNCTION()
 	void OnBackClicked();
+
+	UFUNCTION()
+	void PlayHover();
+
+	UFUNCTION()
+	void PlayClick();
 
 	UFUNCTION()
 	void HandleLevelChosen(int32 LevelIndex);

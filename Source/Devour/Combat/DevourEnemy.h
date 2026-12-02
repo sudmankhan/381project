@@ -78,28 +78,38 @@ public:
 	void StartLunge(AActor* Target);
 	void CancelLunge();
 
-	/** elites only. the aberration swing: dodgeable, committed once it starts charging */
+	/** elites only. the aberration swing, committed once it starts charging */
 	bool HasSpecial() const;
 	FDevourMeleeAttack BuildSpecialAttack() const;
 	float GetSpecialCooldown() const;
 
-	/** elite and boss autos are the stat check. they land on whoever they started on, rolls and position don't matter */
-	bool HasUndodgeableAuto() const { return bUndodgeableAuto; }
+	/** elite and boss autos come on a fixed interval */
+	bool HasPacedAuto() const { return bPacedAuto; }
 
-	/** the regular auto swing as the ai should start it. undodgeable ones come back locked and committed */
+	/** the auto swing as the ai should start it: aim committed, wind-up never shorter than the telegraph floor */
 	FDevourMeleeAttack BuildAutoAttack() const;
 
 	/** how long an elite stands still after finishing its aberration, before any attack can start */
 	float GetAberrationRest() const { return EliteAberrationRest; }
 
 	/** seconds between the starts of two auto swings, 0 = no extra gap beyond recovery */
-	float GetAutoInterval() const { return HasUndodgeableAuto() ? EliteAutoInterval : 0.0f; }
+	float GetAutoInterval() const { return HasPacedAuto() ? EliteAutoInterval : 0.0f; }
+
+	/** shortest wind-up any damaging enemy swing may have */
+	float GetMinTelegraphTime() const { return MinTelegraphTime; }
 
 	/** reach where the ai may start an auto swing. the range gate: out of this, no swing begins */
 	float GetAutoReach() const;
 	float GetSpecialReach() const;
 
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** true while a block is ready: alive and the cooldown from the last block is over */
 	bool IsGuardUp() const;
+	/** seconds until the next block is ready, 0 when it already is */
+	float GetBlockCooldownRemaining() const;
+	/** makes the next block ready immediately */
+	void RestoreGuard() { BlockReadyTime = 0.0; }
 	bool IsBulwark() const { return bGuard; }
 	/** guard stance wants the shield toward the player, ai asks where to stand to cover allies */
 	float GetGuardArcDegrees() const { return GuardArc; }
@@ -107,6 +117,9 @@ public:
 	float GetGuardAllyRange() const { return GuardAllyRange; }
 
 protected:
+
+	/** plays a one off clip on the anim driver, for moves that aren't a plain swing */
+	void PlayEnemyClip(class UAnimSequence* Clip, float Duration) { AnimDriver->PlayClip(Clip, Duration); }
 
 	/** what an elite gives up when devoured. stand-ins until classes exist */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Devour")
@@ -117,8 +130,12 @@ protected:
 
 	virtual void BeginPlay() override;
 
-	/** for subclasses that skip the class profile (the boss) and still want undodgeable autos */
-	void SetUndodgeableAuto(bool bValue) { bUndodgeableAuto = bValue; }
+	/** for subclasses that skip the class profile (the boss) and still want the paced autos */
+	void SetPacedAuto(bool bValue) { bPacedAuto = bValue; }
+
+	/** fast classes get their wind-up raised to this, long enough to see the marker and step out or roll */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Telegraph", meta = (ClampMin = 0, Units = "s"))
+	float MinTelegraphTime = 0.6f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	EDevourEnemyTier Tier = EDevourEnemyTier::Regular;
@@ -169,7 +186,7 @@ protected:
 
 	/** start to start gap between elite auto swings. long enough for the player to attack freely in between */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0, Units = "s"))
-	float EliteAutoInterval = 3.5f;
+	float EliteAutoInterval = 2.5f;
 
 	/** rest after an aberration ends, counted from the end of its recovery. the player's window to hit back */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0, Units = "s"))
@@ -200,9 +217,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0.05, Units = "s"))
 	float LungeDuration = 0.2f;
 
-	// bulwark guard. full immunity to anything that comes from inside the front arc. it never breaks:
-	// the answer is to flank or get behind it. the arc is measured against where the damage came from,
-	// so a piercing line from the front still hurts what stands behind the bulwark but not the bulwark
+	// bulwark guard. it negates exactly one attack that comes from inside the front arc, then the guard is down
+	// for BlockCooldown seconds and everything lands. flanking and rear hits always land. the arc is measured against
+	// where the damage came from, so a piercing line from the front still hurts what stands behind the bulwark
+	/** seconds after a block before the bulwark can block again */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "s"))
+	float BlockCooldown = 5.0f;
+
 	/** total width of the guarded cone in front */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, ClampMax = 360, Units = "deg"))
 	float GuardArc = 160.0f;
@@ -263,17 +284,11 @@ private:
 
 	void ClearTelegraph();
 
-	/** steady colored overlay on elites so the devour target reads at a glance. color follows the class */
-	void ApplyEliteGlow(float Strength);
-
-	UPROPERTY(Transient)
-	TObjectPtr<class UMaterialInstanceDynamic> EliteGlow;
-
 	TWeakObjectPtr<class ADevourGroundMarker> Telegraph;
 
 	// set by the class profile
 	bool bProfileApplied = false;
-	bool bUndodgeableAuto = false;
+	bool bPacedAuto = false;
 	bool bGuard = false;
 	bool bLunge = false;
 	bool bHasSpecial = false;
@@ -287,6 +302,20 @@ private:
 
 	// guard state
 	float ModifyIncomingDamage(float Damage, AActor* Causer);
+
+	/** world time when the next block is ready. 0 means ready from the start */
+	double BlockReadyTime = 0.0;
+
+	// the see-through crimson shield in front of a bulwark. it is there while a block is ready, flashes when one lands,
+	// stays gone through the cooldown, and flickers back in just before the guard returns
+	UPROPERTY(VisibleAnywhere, Category = "Enemy|Guard")
+	TObjectPtr<class UStaticMeshComponent> GuardShield;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> ShieldMaterial;
+
+	float ShieldFade = 0.0f;
+	float ShieldFlash = 0.0f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDevourHealthComponent> Health;

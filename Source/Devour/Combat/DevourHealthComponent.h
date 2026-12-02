@@ -44,7 +44,7 @@ public:
 	/** single slot, carapace owns it while parrying */
 	FDevourDamageModifier DamageModifier;
 
-	/** i-frames. every hit is ignored while set. separate from the modifier slot so a roll can't fight carapace */
+	/** i-frames. every hit is ignored while set, no damage type gets through. separate from the modifier slot so a roll can't fight carapace */
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	void SetInvulnerable(bool bValue) { bInvulnerable = bValue; }
 

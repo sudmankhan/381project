@@ -44,6 +44,12 @@ private:
 	void OnQuitClicked() { QuitToMenu(); }
 
 	UFUNCTION()
+	void PlayHover();
+
+	UFUNCTION()
+	void PlayClick();
+
+	UFUNCTION()
 	void OnMasterChanged(float Value);
 
 	UFUNCTION()

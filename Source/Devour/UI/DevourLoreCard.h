@@ -56,6 +56,7 @@ private:
 	float Duration = 4.0f;
 	bool bPausing = false;
 	bool bDismissed = false;
+	bool bArtBackdrop = false;
 
 	FText PendingTitle;
 	FText PendingLine;

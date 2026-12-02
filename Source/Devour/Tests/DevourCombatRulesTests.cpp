@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "DevourCharacter.h"
+#include "Combat/DevourBoss.h"
 #include "Combat/DevourEnemy.h"
 #include "Combat/DevourEnemyProfile.h"
 #include "Combat/DevourFormComponent.h"
@@ -47,7 +48,7 @@ namespace
 	}
 }
 
-// phase 0: no stun, no interrupt, elite autos undodgeable, aberrations elite only
+// phase 0: no stun, no interrupt, every attack dodgeable, aberrations elite only
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourNoInterruptTest, "Devour.Combat.NoInterruptOnHit",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -93,18 +94,20 @@ bool FDevourTierRulesTest::RunTest(const FString& Parameters)
 
 		TestFalse(TEXT("Regular enemies never use an aberration"), Regular->HasSpecial());
 		TestTrue(TEXT("Elites have their aberration"), Elite->HasSpecial());
-		TestFalse(TEXT("Regular autos stay dodgeable"), Regular->BuildAutoAttack().bUndodgeable);
-		TestTrue(TEXT("Elite autos are undodgeable"), Elite->BuildAutoAttack().bUndodgeable);
+		TestTrue(TEXT("Regular autos commit their aim"), Regular->BuildAutoAttack().bCommitAim);
 		TestTrue(TEXT("Elite autos commit their aim"), Elite->BuildAutoAttack().bCommitAim);
-		TestTrue(TEXT("Elite aberration stays dodgeable"), !Elite->BuildSpecialAttack().bUndodgeable);
 		TestTrue(TEXT("Elite aberration commits once charging"), Elite->BuildSpecialAttack().bCommitAim);
+		for (const float Windup : { Regular->BuildAutoAttack().WindupTime, Elite->BuildAutoAttack().WindupTime, Elite->BuildSpecialAttack().WindupTime })
+		{
+			TestTrue(TEXT("No swing winds up faster than the telegraph floor"), Windup >= Elite->GetMinTelegraphTime() - KINDA_SMALL_NUMBER);
+		}
 		TestTrue(TEXT("Elite autos come at a slower interval"), Elite->GetAutoInterval() > 0.0f && Regular->GetAutoInterval() == 0.0f);
 
-		// the stat check: an elite's auto damage alone has to be survivable for a fair stretch of time
+		// an elite's auto damage alone has to be survivable for a fair stretch of time even with no dodging
 		const float AutoDps = Elite->BuildAutoAttack().Damage / FMath::Max(Elite->GetAutoInterval(), 0.1f);
 		TestTrue(TEXT("Ten seconds of elite autos is survivable at 100 health"), AutoDps * 10.0f < 100.0f);
 
-		// aberrations are the skill check and have to hurt more than an auto
+		// aberrations have to hurt more than an auto
 		TestTrue(TEXT("Aberration hits harder than an auto"), Elite->BuildSpecialAttack().Damage > Elite->BuildAutoAttack().Damage);
 
 		Regular->Destroy();
@@ -115,24 +118,77 @@ bool FDevourTierRulesTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourUndodgeableDamageTest, "Devour.Combat.UndodgeableIgnoresIFrames",
+// every enemy swing of every class and tier: it hits someone who stands in it, and misses a roll or a step out
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourDodgeableTest, "Devour.Combat.EveryAttackDodgeable",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-bool FDevourUndodgeableDamageTest::RunTest(const FString& Parameters)
+bool FDevourDodgeableTest::RunTest(const FString& Parameters)
 {
 	UDevourGameInstance* Instance = nullptr;
 	UWorld* World = MakeRulesWorld(Instance);
 
-	ADevourEnemy* Target = SpawnEnemy(World, EDevourEnemyTier::Regular, EDevourForm::Base, FVector(0, 0, 200));
-	if (TestNotNull(TEXT("Target spawns"), Target))
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	// the c++ character is abstract, the real pawn is the blueprint
+	UClass* PlayerClass = LoadClass<ADevourCharacter>(nullptr, TEXT("/Game/Devour/Blueprints/BP_DevourCharacter.BP_DevourCharacter_C"));
+	ADevourCharacter* Player = PlayerClass ? World->SpawnActor<ADevourCharacter>(PlayerClass, FVector(0, 3000, 200), FRotator::ZeroRotator, Params) : nullptr;
+	UDevourHealthComponent* Health = Player ? Player->FindComponentByClass<UDevourHealthComponent>() : nullptr;
+
+	auto Check = [&](ADevourEnemy* Enemy, const FDevourMeleeAttack& Swing, const FString& Name)
 	{
-		UDevourHealthComponent* Health = Target->GetHealth();
-		Health->SetInvulnerable(true);
-		const float Before = Health->GetHealth();
-		UGameplayStatics::ApplyDamage(Target, 10.0f, nullptr, nullptr, UDamageType::StaticClass());
-		TestEqual(TEXT("Normal damage is dodged by i-frames"), Health->GetHealth(), Before);
-		UGameplayStatics::ApplyDamage(Target, 10.0f, nullptr, nullptr, UDevourUndodgeableDamage::StaticClass());
-		TestEqual(TEXT("Undodgeable damage lands through i-frames"), Health->GetHealth(), Before - 10.0f);
+		UDevourMeleeComponent* Melee = Enemy->GetMelee();
+		const FVector Inside = Enemy->GetActorLocation() + FVector(FMath::Max(Swing.Range, 100.0f), 0, 0);
+		const FVector Outside = Inside + FVector(0, Swing.Radius + 200.0f, 0);
+
+		// every case is a fresh swing begun with the player inside the marker
+		auto Run = [&](bool bRoll, bool bStepOut)
+		{
+			Melee->CancelAttack();
+			Health->Heal(Health->MaxHealth);
+			Player->SetActorLocation(Inside);
+			const float Before = Health->GetHealth();
+			TestTrue(Name + TEXT(" starts"), Melee->TryAttackWith(Swing));
+			Health->SetInvulnerable(bRoll);
+			if (bStepOut)
+			{
+				Player->SetActorLocation(Outside);
+			}
+			Melee->ResolveHit();
+			Health->SetInvulnerable(false);
+			return Before - Health->GetHealth();
+		};
+
+		TestTrue(Name + TEXT(" hits a player who stays"), Run(false, false) > 0.0f);
+		TestEqual(Name + TEXT(" is dodged by a roll"), Run(true, false), 0.0f);
+		TestEqual(Name + TEXT(" is dodged by stepping out"), Run(false, true), 0.0f);
+		Melee->CancelAttack();
+	};
+
+	if (TestNotNull(TEXT("Player spawns"), Player) && TestNotNull(TEXT("Player has health"), Health))
+	{
+		for (const EDevourForm Class : { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark })
+		{
+			for (const EDevourEnemyTier Tier : { EDevourEnemyTier::Regular, EDevourEnemyTier::Elite })
+			{
+				ADevourEnemy* Enemy = SpawnEnemy(World, Tier, Class, FVector(0, 0, 200));
+				if (!TestNotNull(TEXT("Enemy spawns"), Enemy))
+				{
+					continue;
+				}
+				const FString Name = FString::Printf(TEXT("Class %d tier %d"), static_cast<int32>(Class), static_cast<int32>(Tier));
+				Check(Enemy, Enemy->BuildAutoAttack(), Name + TEXT(" auto"));
+				if (Enemy->HasSpecial())
+				{
+					Check(Enemy, Enemy->BuildSpecialAttack(), Name + TEXT(" aberration"));
+				}
+				Enemy->Destroy();
+			}
+		}
+		ADevourBoss* Boss = World->SpawnActor<ADevourBoss>(ADevourBoss::StaticClass(), FVector(0, 0, 200), FRotator::ZeroRotator, Params);
+		if (TestNotNull(TEXT("Boss spawns"), Boss))
+		{
+			Check(Boss, Boss->BuildAutoAttack(), TEXT("Boss auto"));
+		}
 	}
 
 	CloseRulesWorld(Instance, World);
@@ -155,16 +211,30 @@ bool FDevourBulwarkGuardTest::RunTest(const FString& Parameters)
 	{
 		UDevourHealthComponent* Health = Bulwark->GetHealth();
 		const float Before = Health->GetHealth();
-		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
-		TestEqual(TEXT("Frontal damage is fully blocked"), Health->GetHealth(), Before);
+		TestTrue(TEXT("The guard starts ready"), Bulwark->IsGuardUp());
+
+		// a hit from behind goes through and does not spend the block
 		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Back, nullptr);
 		TestEqual(TEXT("Rear damage goes through"), Health->GetHealth(), Before - 20.0f);
-		// hammering the front never breaks the guard
-		for (int32 Index = 0; Index < 50; ++Index)
-		{
-			UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
-		}
-		TestEqual(TEXT("The guard has no chip break"), Health->GetHealth(), Before - 20.0f);
+		TestTrue(TEXT("A rear hit does not spend the block"), Bulwark->IsGuardUp());
+
+		// the first frontal hit is negated completely
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("The first frontal hit is blocked"), Health->GetHealth(), Before - 20.0f);
+		TestFalse(TEXT("The guard is down after blocking"), Bulwark->IsGuardUp());
+		TestEqual(TEXT("The cooldown is five seconds"), Bulwark->GetBlockCooldownRemaining(), 5.0f, 0.01f);
+
+		// exactly one attack is blocked, the next frontal hits land until the cooldown ends
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("The second frontal hit lands"), Health->GetHealth(), Before - 40.0f);
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("It stays open during the cooldown"), Health->GetHealth(), Before - 60.0f);
+
+		// once the cooldown is over it blocks one more
+		Bulwark->RestoreGuard();
+		TestTrue(TEXT("The guard comes back"), Bulwark->IsGuardUp());
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("It blocks one more attack"), Health->GetHealth(), Before - 60.0f);
 	}
 
 	CloseRulesWorld(Instance, World);

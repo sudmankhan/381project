@@ -2,6 +2,7 @@
 #include "DevourBoss.h"
 #include "DevourHealthComponent.h"
 #include "NavigationSystem.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "Kismet/GameplayStatics.h"
 
 ADevourBossAIController::ADevourBossAIController()
@@ -43,7 +44,19 @@ void ADevourBossAIController::Think()
 	ADevourBoss* Boss = Cast<ADevourBoss>(GetPawn());
 	if (Boss && !Boss->GetHealth()->IsDead())
 	{
-		// a pattern owns the boss until it ends, no walking off mid slam
+		// the spin is the one move that travels: keep driving at the player while it whirls
+		if (Boss->IsSpinning())
+		{
+			APawn* Target = UGameplayStatics::GetPlayerPawn(this, 0);
+			if (Target && GetMoveStatus() != EPathFollowingStatus::Moving
+				&& MoveToActor(Target, 10.0f) == EPathFollowingRequestResult::Failed)
+			{
+				OnChaseBlocked(Boss, Target, true);
+			}
+			return;
+		}
+
+		// any other pattern owns the boss until it ends, no walking off mid slam
 		if (Boss->IsPatternActive())
 		{
 			StopMovement();

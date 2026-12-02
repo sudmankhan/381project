@@ -2,7 +2,9 @@
 
 #include "DevourCharacter.h"
 #include "Core/DevourLore.h"
+#include "Audio/DevourAudio.h"
 #include "UI/DevourLoreCard.h"
+#include "UI/DevourTutorialCard.h"
 #include "UI/DevourPauseMenu.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
@@ -413,6 +415,12 @@ void ADevourCharacter::HealMissingFraction(float Fraction)
 	}
 }
 
+void ADevourCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::PlayerLand);
+}
+
 void ADevourCharacter::TickHealPulse(float DeltaSeconds)
 {
 	USkeletalMeshComponent* Body = GetVisualMesh();
@@ -430,9 +438,10 @@ void ADevourCharacter::TickHealPulse(float DeltaSeconds)
 		return;
 	}
 
-	// sine so it swells and fades once, not a flat tint
+	// squared sine gives separate throbs that go dark in between, each weaker than the last
 	const float Phase = 1.0f - HealPulseTimeLeft / HealPulseDuration;
-	const float Strength = FMath::Sin(Phase * UE_PI);
+	const float Beat = FMath::Square(FMath::Sin(Phase * HealPulseBeats * UE_PI));
+	const float Strength = Beat * (1.0f - 0.6f * Phase);
 	HealOverlay->SetScalarParameterValue(TEXT("Strength"), Strength * HealPulseBrightness);
 	Body->SetOverlayMaterial(HealOverlay);
 }
@@ -440,6 +449,36 @@ void ADevourCharacter::TickHealPulse(float DeltaSeconds)
 void ADevourCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// the heartbeat and ragged breathing come in below a quarter health and fade out when healed or dead
+	const bool bLowHealth = Health && !Health->IsDead() && Health->GetHealthFraction() < LowHealthSoundFraction;
+	if (bLowHealth != bLowHealthSoundOn)
+	{
+		bLowHealthSoundOn = bLowHealth;
+		if (bLowHealth)
+		{
+			DevourAudio::StartLoop(this, DevourAudio::ESound::AmbLowHealth, 1.0f);
+		}
+		else
+		{
+			DevourAudio::StopLoop(this, DevourAudio::ESound::AmbLowHealth, 1.5f);
+		}
+	}
+
+	// footsteps by distance walked, so they follow the actual speed (a sprint is quicker than a walk). rolls, falls and death are silent
+	if (GetCharacterMovement()->IsMovingOnGround() && !bRolling && !(Health && Health->IsDead()))
+	{
+		FootstepDistance += GetVelocity().Size2D() * DeltaSeconds;
+		if (FootstepDistance >= FootstepStride)
+		{
+			FootstepDistance = 0.0f;
+			DevourAudio::PlayFrom(this, DevourAudio::ESound::PlayerFoot);
+		}
+	}
+	else
+	{
+		FootstepDistance = 0.0f;
+	}
 
 	if (HealPulseTimeLeft > 0.0f)
 	{
@@ -683,6 +722,8 @@ bool ADevourCharacter::TryRollNow()
 		Melee->CancelAttack();
 	}
 
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::PlayerRoll);
+
 	// roll the way you're steering, straight back when standing still
 	FVector Dir = Move->GetLastInputVector().GetSafeNormal2D();
 	bool bBackward = false;
@@ -893,6 +934,7 @@ void ADevourCharacter::DoDevourStart()
 		return;
 	}
 
+	DevourAudio::StartLoop(this, DevourAudio::ESound::DevourLoop);
 	DevourTarget = Target;
 	// rooted while eating so you can't drag the hold across the map
 	GetCharacterMovement()->DisableMovement();
@@ -920,19 +962,33 @@ void ADevourCharacter::DoDevourStop()
 		return;
 	}
 	GetWorldTimerManager().ClearTimer(DevourTimer);
+	DevourAudio::StopLoop(this, DevourAudio::ESound::DevourLoop, 0.15f);
 	DevourTarget.Reset();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
 
 void ADevourCharacter::FinishDevour()
 {
+	DevourAudio::StopLoop(this, DevourAudio::ESound::DevourLoop, 0.1f);
+
 	// corpse can expire or get stepped away from mid hold, so recheck
 	ADevourEnemy* Target = DevourTarget.Get();
 	if (Target && FVector::DistSquared(Target->GetActorLocation(), GetActorLocation()) <= FMath::Square(DevourRange))
 	{
 		const EDevourForm DevouredOrder = Target->GetGrantedForm();
+		DevourAudio::Play2D(this, DevourAudio::ESound::DevourComplete);
 		Target->Devour(this);
-		UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetDevourLine(DevouredOrder), 4.0f);
+		// the tutorial teaches each power with a card the first time. everywhere else, and later, it is a line of text
+		UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetGameInstance());
+		const bool bTutorial = UGameplayStatics::GetCurrentLevelName(this) == TEXT("Lvl_Tutorial");
+		if (bTutorial && GI && !GI->TutorialCardsSeen.Contains(DevouredOrder) && UDevourTutorialCard::Show(this, DevouredOrder))
+		{
+			GI->TutorialCardsSeen.Add(DevouredOrder);
+		}
+		else
+		{
+			UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetDevourLine(DevouredOrder), 4.0f);
+		}
 		HealMissingFraction(DevourHealFraction);
 	}
 	DevourTarget.Reset();
@@ -1036,6 +1092,7 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 	GetWorldTimerManager().ClearTimer(RollIFrameTimer);
 	ClearInputBuffer();
 	EndRoll();
+	DevourAudio::StopAllLoops(this, 0.1f);
 	// dead is dead, the flag only matters if something revives the pawn
 	if (Health) Health->SetInvulnerable(false);
 	DevourTarget.Reset();
@@ -1051,6 +1108,9 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 	{
 		DeathScreen = CreateWidget<UDevourDeathScreen>(PC, UDevourDeathScreen::StaticClass());
 		DeathScreen->AddToViewport(100);
+		// the screen's own sound, then the scream. the final level gets the deeper one
+		DevourAudio::Play2D(this, DevourAudio::ESound::UiDeath);
+		DevourAudio::Play2D(this, UGameplayStatics::GetCurrentLevelName(this) == TEXT("Lvl_Level3") ? DevourAudio::ESound::ScreamDeathDeep : DevourAudio::ESound::ScreamDeath);
 		FInputModeUIOnly Mode;
 		Mode.SetWidgetToFocus(DeathScreen->TakeWidget());
 		PC->SetInputMode(Mode);

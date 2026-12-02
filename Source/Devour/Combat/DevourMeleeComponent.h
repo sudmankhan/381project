@@ -58,10 +58,6 @@ struct FDevourMeleeAttack
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Shape", meta = (ClampMin = 0))
 	int32 MaxTargets = 0;
 
-	/** lands on the target the swing began on, ignoring i-frames, position and range at impact. enemy elite and boss autos */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Commit")
-	bool bUndodgeable = false;
-
 	/** the hit volume is fixed when the swing starts, so it lands where the telegraph showed even if the owner turns */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Commit")
 	bool bCommitAim = false;
@@ -143,9 +139,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	bool TryAttackWith(const FDevourMeleeAttack& InAttack, bool bAberration = false);
 
-	/** enemy swing aimed at a target. an undodgeable attack stays locked on it, the target is only read at impact */
-	bool TryAttackWithTarget(const FDevourMeleeAttack& InAttack, AActor* Target, bool bAberration = false);
-
 	/** debug lines of the volume a swing would hit from the owner's current pose */
 	void DrawHitShape(const FDevourMeleeAttack& InAttack, const FColor& Color, float Duration = 0.75f) const;
 
@@ -223,7 +216,6 @@ private:
 	FDevourMeleeAttack ActiveAttack;
 
 	// fixed at swing start for committed attacks
-	TWeakObjectPtr<AActor> CommittedTarget;
 	FVector CommittedOrigin = FVector::ZeroVector;
 	FVector CommittedForward = FVector::ForwardVector;
 

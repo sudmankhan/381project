@@ -22,7 +22,8 @@ public class Devour : ModuleRules
 			"Slate",
 			"SlateCore",
 			"IKRig",
-			"PerformanceCaptureCore"
+			"PerformanceCaptureCore",
+			"MediaAssets"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

@@ -10,7 +10,9 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -224,10 +226,12 @@ bool FDevourBossPhaseTwoMovesTest::RunTest(const FString& Parameters)
 		TickSeconds(3.0f);
 		TestFalse(TEXT("Walls move is over"), Boss->IsPatternActive());
 
-		// laser runs its whole sweep and ends
+		// laser runs its whole slow sweep and ends
 		TestTrue(TEXT("Laser starts"), Boss->ForcePattern(EDevourBossPattern::Laser360));
 		TestFalse(TEXT("One pattern at a time"), Boss->ForcePattern(EDevourBossPattern::Laser360));
 		TickSeconds(8.0f);
+		TestTrue(TEXT("Laser is still sweeping late on"), Boss->IsPatternActive());
+		TickSeconds(3.0f);
 		TestFalse(TEXT("Laser is over"), Boss->IsPatternActive());
 
 		// the spin travels faster than a walk, turns the boss, and gives the speed back after
@@ -237,7 +241,7 @@ bool FDevourBossPhaseTwoMovesTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Not moving during the warning"), Boss->IsSpinning());
 		TickSeconds(1.5f);
 		TestTrue(TEXT("Spinning after the warning"), Boss->IsSpinning());
-		TestTrue(TEXT("Spin is faster than walking"), Movement->MaxWalkSpeed > WalkSpeed * 1.4f);
+		TestTrue(TEXT("Spin is only slightly faster than walking"), Movement->MaxWalkSpeed > WalkSpeed && Movement->MaxWalkSpeed < WalkSpeed * 1.25f);
 		const float YawBefore = Boss->GetActorRotation().Yaw;
 		TickSeconds(0.05f);
 		TestTrue(TEXT("Spin turns the boss"), FMath::Abs(FMath::FindDeltaAngleDegrees(YawBefore, Boss->GetActorRotation().Yaw)) > 30.0f);
@@ -247,6 +251,80 @@ bool FDevourBossPhaseTwoMovesTest::RunTest(const FString& Parameters)
 
 		UGameplayStatics::ApplyDamage(Boss, Health->MaxHealth * 2.0f, nullptr, Front, nullptr);
 		TestEqual(TEXT("No walls left after the boss dies"), CountWalls(), 0);
+	}
+
+	World->EndPlay(EEndPlayReason::Quit);
+	Instance->Shutdown();
+	World->DestroyWorld(false);
+	GEngine->DestroyWorldContext(World);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourBossWallDamageTest, "Devour.Boss.WallDamage",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDevourBossWallDamageTest::RunTest(const FString& Parameters)
+{
+	UDevourGameInstance* Instance = NewObject<UDevourGameInstance>(GEngine);
+	Instance->InitializeStandalone();
+	UWorld* World = Instance->GetWorld();
+	FURL URL;
+	URL.AddOption(TEXT("game=/Script/Engine.GameModeBase"));
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	World->GetWorldSettings()->NotifyBeginPlay();
+
+	auto TickSeconds = [&](float Seconds)
+	{
+		for (float T = 0.0f; T < Seconds - 0.001f; T += 0.05f)
+		{
+			++GFrameCounter;
+			World->TimeSeconds += 0.05;
+			World->GetTimerManager().Tick(0.05f);
+		}
+	};
+
+	ADevourBoss* Boss = World->SpawnActor<ADevourBoss>(ADevourBoss::StaticClass(), FVector(0, 0, 200), FRotator::ZeroRotator);
+	APlayerController* Controller = World->SpawnActor<APlayerController>();
+	ACharacter* Player = World->SpawnActor<ACharacter>(ACharacter::StaticClass(), FVector(1000, 0, 200), FRotator::ZeroRotator);
+	if (TestNotNull(TEXT("Boss spawns"), Boss) && TestNotNull(TEXT("Controller spawns"), Controller) && TestNotNull(TEXT("Player spawns"), Player))
+	{
+		Controller->Possess(Player);
+		UDevourHealthComponent* Health = NewObject<UDevourHealthComponent>(Player);
+		Health->RegisterComponent();
+
+		// the first slab is planned 450 short of the player, towards the boss. step into it during the warning
+		TestTrue(TEXT("Walls start"), Boss->ForcePattern(EDevourBossPattern::RaiseWalls));
+		Player->SetActorLocation(FVector(550, 5, 200));
+		const float Full = Health->GetHealth();
+		TickSeconds(1.3f);
+		TestTrue(TEXT("Erupting wall does 60"), FMath::IsNearlyEqual(Full - Health->GetHealth(), 60.0f, 0.01f));
+		TestTrue(TEXT("Thrown clear of the slab"), FMath::Abs(Player->GetActorLocation().X - 550.0) > 69.0);
+
+		ADevourBossWall* Slab = nullptr;
+		for (TActorIterator<ADevourBossWall> It(World); It; ++It)
+		{
+			if (FMath::IsNearlyEqual(It->GetActorLocation().X, 550.0, 1.0))
+			{
+				Slab = *It;
+			}
+		}
+		if (TestNotNull(TEXT("The slab still goes up"), Slab))
+		{
+			// walls don't tick here, so stand it up by hand
+			Slab->SetActorLocation(FVector(Slab->GetActorLocation().X, Slab->GetActorLocation().Y, 200.0f));
+			Player->SetActorLocation(FVector(1000, 0, 200));
+			Health->Heal(1000.0f);
+			TickSeconds(2.0f);
+			const float Before = Health->GetHealth();
+			TickSeconds(0.5f);
+			TestTrue(TEXT("Standing clear is safe"), FMath::IsNearlyEqual(Health->GetHealth(), Before, 0.01f));
+
+			// right against its face
+			Player->SetActorLocation(Slab->GetActorLocation() + FVector(35.0f + Player->GetSimpleCollisionRadius() + 2.0f, 0.0f, 0.0f));
+			TickSeconds(0.5f);
+			TestTrue(TEXT("Touching a wall does 60, once"), FMath::IsNearlyEqual(Before - Health->GetHealth(), 60.0f, 0.01f));
+		}
 	}
 
 	World->EndPlay(EEndPlayReason::Quit);

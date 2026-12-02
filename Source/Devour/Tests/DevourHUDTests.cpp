@@ -69,21 +69,19 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	Health->Heal(Health->MaxHealth);
 	HUD->InitForDevour(Player);
 	TestTrue(TEXT("Healing restores health fill"), FMath::IsNearlyEqual(Bar(TEXT("HealthBar"))->GetPercent(), 1.0f));
-	Progression->RankScores = { 2, 4, 6 };
-	Progression->RegisterKill(EDevourForm::Executioner, false);
+	Progression->RegisterKill();
+	TestEqual(TEXT("A kill alone gives no rank"), Progression->GetRank(EDevourForm::Executioner), 0);
+	TestTrue(TEXT("A devoured elite gives a rank"), Progression->RankUp(EDevourAberration::Cleave));
 	HUD->InitForProgression(Progression);
-	TestTrue(TEXT("Progress toward first rank"), FMath::IsNearlyEqual(Bar(TEXT("PowerProgress0"))->GetPercent(), .5f));
-	Progression->RegisterKill(EDevourForm::Executioner, false);
-	HUD->InitForProgression(Progression);
-	TestTrue(TEXT("New rank resets next-rank fill"), FMath::IsNearlyZero(Bar(TEXT("PowerProgress0"))->GetPercent()));
 	UHorizontalBox* Pips = CastChecked<UHorizontalBox>(HUD->WidgetTree->FindWidget(TEXT("PowerRank0")));
 	TestEqual(TEXT("Three rank pips"), Pips->GetChildrenCount(), 3);
 	UBorder* First = CastChecked<UBorder>(CastChecked<USizeBox>(Pips->GetChildAt(0))->GetChildAt(0));
 	UBorder* Last = CastChecked<UBorder>(CastChecked<USizeBox>(Pips->GetChildAt(2))->GetChildAt(0));
 	TestTrue(TEXT("Earned rank pip differs from unearned pip"), First->GetBrushColor() != Last->GetBrushColor());
-	for (int32 Index = 0; Index < 4; ++Index) Progression->RegisterKill(EDevourForm::Executioner, false);
+	for (int32 Index = 0; Index < 2; ++Index) Progression->RankUp(EDevourAberration::Cleave);
 	HUD->InitForProgression(Progression);
-	TestTrue(TEXT("Maximum rank stays full"), FMath::IsNearlyEqual(Bar(TEXT("PowerProgress0"))->GetPercent(), 1.0f));
+	TestEqual(TEXT("Three devours max the rank"), Progression->GetRank(EDevourForm::Executioner), 3);
+	TestFalse(TEXT("No rank past the maximum"), Progression->RankUp(EDevourAberration::Cleave));
 	TestTrue(TEXT("Maximum rank fills every pip"), First->GetBrushColor() == Last->GetBrushColor());
 	TestTrue(TEXT("Unequipped abilities do not claim ready"), Label(TEXT("AberrationState0"))->GetText().ToString().Contains(TEXT("Devour")));
 	Powers->Equip(EDevourAberration::Carapace);
@@ -119,12 +117,10 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	Powers->Equip(EDevourAberration::Carapace);
 	HUD->InitForAberrations(Powers);
 	TestTrue(TEXT("Expired cooldown becomes ready"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("READY")));
-	UButton* CleaveButton = CastChecked<UButton>(HUD->WidgetTree->FindWidget(TEXT("SelectAberration0")));
-	UButton* FeastButton = CastChecked<UButton>(HUD->WidgetTree->FindWidget(TEXT("SelectAberration1")));
-	TestFalse(TEXT("Power cards are read only"), CleaveButton->GetIsEnabled() || FeastButton->GetIsEnabled());
-	CleaveButton->OnClicked.Broadcast();
-	FeastButton->OnClicked.Broadcast();
-	TestTrue(TEXT("Clicking a card never changes the power"), Powers->GetEquipped() == EDevourAberration::Carapace);
+	// a disabled wrapper would grey out the card art, so the cards are plain panels with nothing to click
+	TArray<UWidget*> Widgets;
+	HUD->WidgetTree->GetAllWidgets(Widgets);
+	TestFalse(TEXT("Power cards are read only"), Widgets.ContainsByPredicate([](const UWidget* Widget) { return Widget->IsA<UButton>(); }));
 	TestTrue(TEXT("Learned power is labeled"), Label(TEXT("AberrationState1"))->GetText().ToString() == TEXT("Learned"));
 	// Actual elite devouring adds the reward without removing previous powers.
 	ADevourEnemy* Elite = World->SpawnActor<ADevourEnemy>(FVector(3000, 0, 100), FRotator::ZeroRotator);
@@ -138,6 +134,7 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	Skipped->ConfigureWaveEnemy(EDevourEnemyTier::Elite, EDevourForm::Beast, EDevourAberration::Feast);
 	UGameplayStatics::ApplyDamage(Skipped, 100000.0f, nullptr, Player, nullptr);
 	TestTrue(TEXT("Skip takes the corpse"), Player->SkipDevour());
+	TestEqual(TEXT("Skip gives no rank"), Progression->GetRank(EDevourForm::Beast), 0);
 	TestEqual(TEXT("Skip adds one stack"), Player->GetSkipStacks(), 1);
 	TestTrue(TEXT("Skip adds 10 percent damage"), FMath::IsNearlyEqual(Player->GetMelee()->GetDamageMultiplier(), 1.1f));
 	TestTrue(TEXT("Skip keeps the locked power"), Powers->GetEquipped() == EDevourAberration::Cleave);
@@ -159,8 +156,8 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	// Optional screenshots use the real widget tree, never a mock HUD.
 	if (FParse::Param(FCommandLine::Get(), TEXT("HUDCapture")))
 	{
-		for (int32 Index = 0; Index < 3; ++Index) Progression->RegisterKill(EDevourForm::Beast, false);
-		Progression->RegisterKill(EDevourForm::Mauler, false);
+		for (int32 Index = 0; Index < 3; ++Index) Progression->RankUp(EDevourAberration::Feast);
+		Progression->RankUp(EDevourAberration::Quake);
 		HUD->InitForProgression(Progression);
 		HUD->InitForDevour(Player);
 		const FString Folder = FPaths::ProjectSavedDir() / TEXT("HUDPreview");

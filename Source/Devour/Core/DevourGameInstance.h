@@ -43,9 +43,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Levels")
 	FDevourUnlocksChanged OnUnlocksChanged;
 
-	/** kill score per enemy class, written by the player's progression component */
+	/** aberration rank per enemy class, written by the player's progression component */
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")
-	TMap<EDevourForm, int32> ClassScores;
+	TMap<EDevourForm, int32> ClassRanks;
 
 	/** forms opened by clearing waves, written by the player's form component */
 	TSet<EDevourForm> UnlockedForms;
@@ -136,7 +136,7 @@ private:
 	// the fields a death reload rolls back. level unlocks are not in here, travelling to a level is not an attempt that can fail
 	struct FProgressSnapshot
 	{
-		TMap<EDevourForm, int32> ClassScores;
+		TMap<EDevourForm, int32> ClassRanks;
 		TSet<EDevourForm> UnlockedForms;
 		TSet<EDevourAberration> UnlockedAberrations;
 		EDevourAberration EquippedAberration = EDevourAberration::None;

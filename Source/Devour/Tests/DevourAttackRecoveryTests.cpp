@@ -65,6 +65,8 @@ bool FDevourAttackRecoveryTest::RunTest(const FString& Parameters)
 			Target->GetHealth()->AddMaxHealth(10000.0f);
 		}
 		Forms->bDebugUnlockAllForms = true;
+		// this walks every form back to back, the switch cooldown has its own test
+		Forms->SwitchCooldown = 0.0f;
 		for (EDevourForm Form : { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark })
 		{
 			Melee->CancelAttack();

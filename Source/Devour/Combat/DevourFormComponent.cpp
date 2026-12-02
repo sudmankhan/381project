@@ -1,5 +1,7 @@
 #include "DevourFormComponent.h"
 #include "DevourCharacter.h"
+#include "DevourCharacterMovement.h"
+#include "DevourHealthComponent.h"
 #include "Core/DevourGameInstance.h"
 #include "Audio/DevourAudio.h"
 #include "Animation/AnimMontage.h"
@@ -127,11 +129,11 @@ UDevourFormComponent::UDevourFormComponent()
 	//                                  name           dmg  range radius windup recov knock rate montage
 	Forms.Add(EDevourForm::Base,        MakeForm(TEXT("Base"),        10.f, 100.f,  70.f, 0.20f, 0.10f,    0.f, 1.3f, Punch));
 	// wide short arc, the cleave aberration scales this up
-	Forms.Add(EDevourForm::Executioner, MakeForm(TEXT("Executioner"), 35.f, 120.f,  90.f, 0.40f, 0.15f,    0.f, 1.0f, Slash));
+	Forms.Add(EDevourForm::Executioner, MakeForm(TEXT("Executioner"), 22.f, 120.f,  90.f, 0.40f, 0.15f,    0.f, 1.0f, Slash));
 	// minimal AOE, the nearest one or two. damage up since the shape shrank
-	Forms.Add(EDevourForm::Beast,       MakeForm(TEXT("Beast"),       16.f,  80.f,  45.f, 0.10f, 0.05f,    0.f, 2.0f, Claw));
+	Forms.Add(EDevourForm::Beast,       MakeForm(TEXT("Beast"),       14.f,  80.f,  45.f, 0.10f, 0.05f,    0.f, 2.0f, Claw));
 	// long narrow strip, quake-like but small. radius is only what the cleave aberration scales from
-	Forms.Add(EDevourForm::Mauler,      MakeForm(TEXT("Mauler"),      55.f, 130.f, 100.f, 0.60f, 0.30f,    0.f, 0.9f, Slam));
+	Forms.Add(EDevourForm::Mauler,      MakeForm(TEXT("Mauler"),      45.f, 130.f, 100.f, 0.60f, 0.30f,    0.f, 0.9f, Slam));
 	// thin piercing line that carries on behind the first targets
 	Forms.Add(EDevourForm::Bulwark,     MakeForm(TEXT("Bulwark"),     24.f,  90.f,  90.f, 0.25f, 0.10f,  700.f, 1.8f, Shove));
 
@@ -200,23 +202,45 @@ void UDevourFormComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+float UDevourFormComponent::GetSwitchCooldownRemaining() const
+{
+	const UWorld* World = GetWorld();
+	return World ? FMath::Max(0.0f, static_cast<float>(SwitchReadyTime - World->GetTimeSeconds())) : 0.0f;
+}
+
 bool UDevourFormComponent::SetForm(EDevourForm NewForm)
 {
-	if (NewForm == CurrentForm)
+	// base is only what you are before taking a form, there is no way back to it
+	if (NewForm == EDevourForm::Base || NewForm == CurrentForm || GetSwitchCooldownRemaining() > 0.0f)
 	{
 		return false;
 	}
 
 	if (const AActor* Owner = GetOwner())
 	{
-		if (const UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>(); Melee && Melee->IsAttacking())
+		if (UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>(); Melee && Melee->IsAttacking())
 		{
-			return false;
+			// an aberration's swing is waited out, so its cooldown isn't wasted
+			if (Melee->IsAberrationSwing())
+			{
+				return false;
+			}
+			// like the roll, switching drops your own attack. every other refusal is above, so a refused press keeps the swing
+			Melee->CancelAttack();
 		}
 	}
 
 	CurrentForm = NewForm;
+	if (const UWorld* World = GetWorld())
+	{
+		SwitchReadyTime = World->GetTimeSeconds() + SwitchCooldown;
+	}
 	ApplyCurrentForm();
+	// bulwark's passive: a fresh roll on the way in
+	if (ADevourCharacter* Player = Cast<ADevourCharacter>(GetOwner()); Player && CurrentForm == EDevourForm::Bulwark)
+	{
+		Player->RefreshRollCooldown();
+	}
 	if (DevourAudio::Classify(GetOwner()) == DevourAudio::EKind::Player)
 	{
 		DevourAudio::Play2D(this, DevourAudio::ESound::FormSwitch);
@@ -225,8 +249,31 @@ bool UDevourFormComponent::SetForm(EDevourForm NewForm)
 	return true;
 }
 
+void UDevourFormComponent::ApplyPassives()
+{
+	const AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return;
+	}
+	if (UDevourMeleeComponent* Melee = Owner->FindComponentByClass<UDevourMeleeComponent>())
+	{
+		Melee->SetFormDamageMultiplier(CurrentForm == EDevourForm::Executioner ? 1.0f + ExecutionerDamageBonus : 1.0f);
+	}
+	if (UDevourHealthComponent* Health = Owner->FindComponentByClass<UDevourHealthComponent>())
+	{
+		Health->SetFormDamageTakenMultiplier(CurrentForm == EDevourForm::Mauler ? 1.0f - MaulerDamageReduction : 1.0f);
+	}
+	if (UDevourCharacterMovement* Move = Owner->FindComponentByClass<UDevourCharacterMovement>())
+	{
+		Move->FormSpeedMultiplier = CurrentForm == EDevourForm::Beast ? 1.0f + BeastMoveSpeedBonus : 1.0f;
+	}
+}
+
 void UDevourFormComponent::ApplyCurrentForm()
 {
+	ApplyPassives();
+
 	const AActor* Owner = GetOwner();
 	UDevourMeleeComponent* Melee = Owner ? Owner->FindComponentByClass<UDevourMeleeComponent>() : nullptr;
 	const FDevourFormData* Data = Forms.Find(CurrentForm);

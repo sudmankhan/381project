@@ -15,7 +15,7 @@ namespace
 	// everything a death reload has to roll back, read straight off the game instance
 	struct FProgressView
 	{
-		TMap<EDevourForm, int32> Scores;
+		TMap<EDevourForm, int32> Ranks;
 		TSet<EDevourForm> Forms;
 		TSet<EDevourAberration> Aberrations;
 		EDevourAberration Equipped;
@@ -23,12 +23,12 @@ namespace
 		int32 Kills;
 
 		explicit FProgressView(const UDevourGameInstance* GI)
-			: Scores(GI->ClassScores), Forms(GI->UnlockedForms), Aberrations(GI->UnlockedAberrations),
+			: Ranks(GI->ClassRanks), Forms(GI->UnlockedForms), Aberrations(GI->UnlockedAberrations),
 			Equipped(GI->EquippedAberration), Waves(GI->WavesCleared), Kills(GI->TotalKills) {}
 
 		bool operator==(const FProgressView& O) const
 		{
-			return Scores.OrderIndependentCompareEqual(O.Scores) && Forms.Num() == O.Forms.Num() && Forms.Includes(O.Forms)
+			return Ranks.OrderIndependentCompareEqual(O.Ranks) && Forms.Num() == O.Forms.Num() && Forms.Includes(O.Forms)
 				&& Aberrations.Num() == O.Aberrations.Num() && Aberrations.Includes(O.Aberrations)
 				&& Equipped == O.Equipped && Waves == O.Waves && Kills == O.Kills;
 		}
@@ -43,8 +43,9 @@ namespace
 		UDevourProgressionComponent* Progression = Player->FindComponentByClass<UDevourProgressionComponent>();
 		for (int32 i = 0; i < 6; ++i)
 		{
-			Progression->RegisterKill(Form, i == 0);
+			Progression->RegisterKill();
 		}
+		Progression->RankUp(Power);
 		++GI->WavesCleared;
 	}
 }
@@ -114,8 +115,8 @@ bool FDevourDeathResetTest::RunTest(const FString& Parameters)
 			TestEqual(*FString::Printf(TEXT("%s attempt %d: reloaded player has no earned power"), Level.Name, Attempt),
 				Player->GetAberrations()->IsAberrationUnlocked(Level.Power), AtEntry.Aberrations.Contains(Level.Power));
 			const UDevourProgressionComponent* Reloaded = Player->FindComponentByClass<UDevourProgressionComponent>();
-			TestEqual(*FString::Printf(TEXT("%s attempt %d: reloaded player has entry class score"), Level.Name, Attempt),
-				Reloaded->GetScore(Level.Form), AtEntry.Scores.FindRef(Level.Form));
+			TestEqual(*FString::Printf(TEXT("%s attempt %d: reloaded player has entry rank"), Level.Name, Attempt),
+				Reloaded->GetRank(Level.Form), AtEntry.Ranks.FindRef(Level.Form));
 			TestEqual(*FString::Printf(TEXT("%s attempt %d: reloaded player has entry kill total"), Level.Name, Attempt),
 				Reloaded->GetTotalKills(), AtEntry.Kills);
 		}

@@ -39,10 +39,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawner|Enemy")
 	EDevourAberration GrantedAberration = EDevourAberration::None;
 
-	/** 0 keeps the enemy class's own max health */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawner|Enemy", meta = (ClampMin = 0))
-	float MaxHealth = 0.0f;
-
 	/** tutorial gate: the next wave waits until this one's corpse is devoured. needs Tier = Elite */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawner|Enemy")
 	bool bRequiresDevour = false;

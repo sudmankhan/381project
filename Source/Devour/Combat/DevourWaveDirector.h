@@ -33,10 +33,6 @@ struct FDevourWaveEntry
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wave")
 	EDevourAberration GrantedAberration = EDevourAberration::None;
 
-	/** 0 keeps the enemy class's own max health */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wave", meta = (ClampMin = 0))
-	float MaxHealth = 0.0f;
-
 	/** tutorial gate: the next wave waits until this one's corpse is devoured. needs Tier = Elite */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wave")
 	bool bRequiresDevour = false;

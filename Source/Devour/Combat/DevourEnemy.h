@@ -306,7 +306,7 @@ private:
 	/** world time when the next block is ready. 0 means ready from the start */
 	double BlockReadyTime = 0.0;
 
-	// the see-through crimson shield in front of a bulwark. it is there while a block is ready, flashes when one lands,
+	// the see-through, pulsing amber shield in front of a bulwark. it is there while a block is ready, flashes when one lands,
 	// stays gone through the cooldown, and flickers back in just before the guard returns
 	UPROPERTY(VisibleAnywhere, Category = "Enemy|Guard")
 	TObjectPtr<class UStaticMeshComponent> GuardShield;

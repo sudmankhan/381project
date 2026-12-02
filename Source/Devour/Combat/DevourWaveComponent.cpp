@@ -114,7 +114,6 @@ void UDevourWaveComponent::BeginNextWave()
 					Entry.Tier = Row.Tier;
 					Entry.Form = Row.GrantedForm;
 					Entry.Aberration = Row.GrantedAberration;
-					Entry.MaxHealth = Row.MaxHealth;
 					Entry.bFromSpawner = true;
 					Entry.bRequiresDevour = Row.bRequiresDevour;
 				}
@@ -131,7 +130,6 @@ void UDevourWaveComponent::BeginNextWave()
 				Entry.Tier = Spawner->Tier;
 				Entry.Form = Spawner->GrantedForm;
 				Entry.Aberration = Spawner->GrantedAberration;
-				Entry.MaxHealth = Spawner->MaxHealth;
 				Entry.bFromSpawner = true;
 				Entry.bRequiresDevour = Spawner->bRequiresDevour;
 			}
@@ -176,8 +174,6 @@ void UDevourWaveComponent::SpawnNextEnemy()
 	Enemy->ConfigureWaveEnemy(Spawn.Tier, Spawn.Form, Spawn.Aberration);
 	if (Spawn.bFromSpawner)
 	{
-		// 0 keeps the class's own health
-		if (Spawn.MaxHealth > 0.0f) Enemy->GetHealth()->MaxHealth = Spawn.MaxHealth;
 		Enemy->SetRequiresDevour(Spawn.bRequiresDevour);
 		WaveQueue.RemoveAt(QueueIndex);
 	}
@@ -186,7 +182,7 @@ void UDevourWaveComponent::SpawnNextEnemy()
 		Enemy->GetHealth()->MaxHealth = Spawn.MaxHealth;
 		Enemy->GetMelee()->Attack = Spawn.Attack;
 	}
-	// last, so wave row health and saved attack numbers are scaled too. health reads MaxHealth in BeginPlay, which is after this
+	// last, so saved health and attack numbers are scaled too. health reads MaxHealth in BeginPlay, which is after this
 	ApplyThreat(Enemy);
 	TrackEnemy(Enemy);
 	--PendingSpawns;

@@ -9,7 +9,10 @@ class UTextBlock;
 class UProgressBar;
 class UBorder;
 class UHorizontalBox;
-class UButton;
+class UImage;
+class UMaterialInstanceDynamic;
+class UOverlay;
+class UWidget;
 class ADevourCharacter;
 class ADevourBoss;
 class UDevourAberrationComponent;
@@ -31,6 +34,9 @@ public:
 	void InitForProgression(UDevourProgressionComponent* InProgression);
 
 	void InitForDevour(ADevourCharacter* InCharacter);
+
+	/** a switch was pressed during the cooldown, flash the form row so the refusal is seen */
+	void FlashFormCooldown();
 
 protected:
 
@@ -54,6 +60,28 @@ private:
 
 	void RefreshAberration();
 
+	// switch cooldown: a grey overlay draining off every form you could otherwise take
+	void RefreshFormCooldown(float DeltaTime);
+
+	/** a card with its overlay, so the active one can grow as a whole */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UOverlay>> FormStacks;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProgressBar>> FormShades;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> FormIcons;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UBorder>> FormMarks;
+	float ShiftFlashLeft = 0.0f;
+	static constexpr float ShiftFlashDuration = 0.5f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> AberrationArt;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> AberrationLockedArt;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProgressBar>> AberrationShades;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UDevourFormComponent> Forms;
 
@@ -67,17 +95,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UBorder>> AberrationCards;
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UButton>> AberrationButtons;
-	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProgressBar>> CooldownBars;
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UProgressBar>> PowerBars;
-	UPROPERTY(Transient)
 	TArray<TObjectPtr<UHorizontalBox>> RankRows;
-	UPROPERTY(Transient)
-	TObjectPtr<UTextBlock> AberrationHint;
 
 	float CooldownPeaks[4] = {};
+	/** which card frame each power shows, so the brush is only swapped on a change */
+	int32 AberrationCardArt[4] = {};
 
 	void RefreshProgression();
 
@@ -89,6 +113,7 @@ private:
 	TObjectPtr<UProgressBar> HealthBar;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> HealthLabel;
+	bool bHealthCritical = false;
 
 	void RefreshWave();
 	UPROPERTY(Transient)
@@ -102,6 +127,10 @@ private:
 	TObjectPtr<UTextBlock> BossNameLabel;
 	UPROPERTY(Transient)
 	TObjectPtr<UProgressBar> BossBar;
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> BossFrame;
+	void SetBossEnraged(bool bEnraged);
+	bool bBossEnraged = false;
 	TWeakObjectPtr<ADevourBoss> TrackedBoss;
 	// big center text for the phase change and the kill, fades on its own
 	void ShowBossBanner(const FText& Message, const FLinearColor& Color);
@@ -124,6 +153,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProgressBar> DevourBar;
+	UPROPERTY(Transient)
+	TObjectPtr<UWidget> DevourRing;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> DevourRingFill;
 
 	// the corpse scan walks every enemy, so it runs a few times a second not every frame
 	float PromptScanTimer = 0.0f;

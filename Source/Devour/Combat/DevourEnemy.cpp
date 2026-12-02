@@ -145,7 +145,7 @@ void ADevourEnemy::BeginPlay()
 	{
 		Health->DamageModifier.BindUObject(this, &ADevourEnemy::ModifyIncomingDamage);
 
-		// the shield. made from the crimson material so Fade and Flash can be driven from the tick
+		// the shield. an instance of the amber material so Fade and Flash can be driven from the tick, the pulse is in the material
 		static UMaterialInterface* ShieldBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourGuardShield"));
 		if (ShieldBase && GuardShield)
 		{
@@ -461,7 +461,7 @@ bool ADevourEnemy::Devour(AActor* Eater)
 	}
 	bDevourable = false;
 
-	// forms unlock from clearing waves, devouring only grants the aberration and switches to it
+	// forms unlock from clearing waves, devouring grants the aberration, switches to it and ranks it up
 	if (UDevourAberrationComponent* Aberrations = Eater->FindComponentByClass<UDevourAberrationComponent>())
 	{
 		if (GrantedAberration != EDevourAberration::None)
@@ -469,6 +469,10 @@ bool ADevourEnemy::Devour(AActor* Eater)
 			Aberrations->UnlockAberration(GrantedAberration);
 			Aberrations->Equip(GrantedAberration);
 		}
+	}
+	if (UDevourProgressionComponent* Progression = Eater->FindComponentByClass<UDevourProgressionComponent>())
+	{
+		Progression->RankUp(GrantedAberration);
 	}
 
 	Destroy();
@@ -493,12 +497,12 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 	ClearTelegraph();
 	CancelLunge();
 
-	// class kills grow the killer's matching aberration
+	// every kill adds to the killer's flat health and damage. ranks only come from devouring
 	if (Killer)
 	{
 		if (UDevourProgressionComponent* Progression = Killer->FindComponentByClass<UDevourProgressionComponent>())
 		{
-			Progression->RegisterKill(GrantedForm, Tier == EDevourEnemyTier::Elite);
+			Progression->RegisterKill();
 		}
 	}
 

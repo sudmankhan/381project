@@ -307,3 +307,6 @@ foreach ($name in $sliceHeights.Keys) {
     $g.Dispose(); $bmp.Dispose(); $src.Dispose()
 }
 "wrote $($sliceHeights.Count) screen-sized 9-slice copies to $sliceDir"
+
+# HUD sized sigils and panel frame, made from the PNGs above
+& "$PSScriptRoot\Make-HudArt.ps1"

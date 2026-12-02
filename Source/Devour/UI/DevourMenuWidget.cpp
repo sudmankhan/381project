@@ -177,7 +177,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 			"Devour an elite corpse: Hold E\n"
 			"Show / hide the HUD: Q\n"
 			"Interact (level exit) / skip a corpse: F\n"
-			"Switch form: 0-4 once unlocked (Base, Executioner, Beast, Mauler, Bulwark)\n"
+			"Switch form: 1-4 once unlocked (Executioner, Beast, Mauler, Bulwark)\n"
 			"\n"
 			"Clear a wave to unlock its forms. Devour an elite to take its aberration.\n"
 			"Skip a corpse with F instead: heal a little and gain +10% damage (stacks, resets each level).\n"

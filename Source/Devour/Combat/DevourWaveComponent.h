@@ -68,7 +68,7 @@ public:
 
 	/** elites feel the curve this much harder, 1.25 = a quarter more of every bonus */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 1))
-	float EliteThreatScale = 1.25f;
+	float EliteThreatScale = 1.3f;
 
 	/** 0 to 1 */
 	UFUNCTION(BlueprintPure, Category = "Waves|Scaling")

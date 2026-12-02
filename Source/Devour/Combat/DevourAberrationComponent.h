@@ -59,7 +59,7 @@ struct FDevourCleaveSettings
 	float DamagePerRank = 0.3f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave|Rank", meta = (ClampMin = 0))
-	float RadiusPerRank = 0.15f;
+	float RadiusPerRank = 0.05f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cleave|Rank", meta = (ClampMin = 0, Units = "s"))
 	float DurationPerRank = 1.0f;
@@ -107,7 +107,7 @@ struct FDevourQuakeSettings
 
 	/** how far the rectangle reaches from the owner */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 1, Units = "cm"))
-	float Length = 600.0f;
+	float Length = 400.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 1, Units = "cm"))
 	float Width = 250.0f;
@@ -122,11 +122,11 @@ struct FDevourQuakeSettings
 
 	/** the hit lands at the end. the telegraph shows the whole time */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, Units = "s"))
-	float ChannelTime = 2.0f;
+	float ChannelTime = 3.0f;
 
 	// per mauler rank. channel time shrinks, the rest grows
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0))
-	float DamagePerRank = 0.5f;
+	float DamagePerRank = 0.3f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0, Units = "cm"))
 	float LengthPerRank = 100.0f;
@@ -148,10 +148,10 @@ struct FDevourCarapaceSettings
 	float DamageMultiplier = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace", meta = (ClampMin = 1, Units = "cm"))
-	float WaveRadius = 450.0f;
+	float WaveRadius = 350.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace", meta = (ClampMin = 0, Units = "cm/s"))
-	float Knockback = 1200.0f;
+	float Knockback = 600.0f;
 
 	/** upward part of the launch, as a fraction of the knockback */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Carapace", meta = (ClampMin = 0, ClampMax = 2))
@@ -280,7 +280,7 @@ private:
 	UFUNCTION()
 	void HandleAttackHit(AActor* Target, FVector ImpactPoint);
 
-	// rank is read once on activation so a kill mid effect doesn't change numbers under it
+	// rank is read once on activation so a devour mid effect doesn't change numbers under it
 	int32 ActiveRank = 0;
 	float QuakeLength = 0.0f;
 	float QuakeWidth = 0.0f;

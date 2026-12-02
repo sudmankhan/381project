@@ -13,6 +13,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
+// how close to a slab counts as touching it
+static constexpr float WallTouchMargin = 10.0f;
+
 void ADevourBoss::ShowGlow(const FLinearColor& Color, float Strength)
 {
 	static UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
@@ -55,6 +58,74 @@ void ADevourBoss::ClearWalls()
 		}
 	}
 	Walls.Reset();
+	WallNextHit.Reset();
+	GetWorldTimerManager().ClearTimer(WallTimer);
+}
+
+void ADevourBoss::WallHit(AActor* Target)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const double* Next = WallNextHit.Find(Target);
+	if (Next && Now < *Next)
+	{
+		return;
+	}
+	WallNextHit.Add(Target, Now + WallHitInterval);
+	UGameplayStatics::ApplyDamage(Target, WallDamage, GetController(), this, UDamageType::StaticClass());
+}
+
+void ADevourBoss::TickWalls()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	Walls.RemoveAll([](const TWeakObjectPtr<ADevourBossWall>& Wall) { return !Wall.IsValid(); });
+	if (Walls.IsEmpty())
+	{
+		GetWorldTimerManager().ClearTimer(WallTimer);
+		return;
+	}
+	// the slabs block, so nobody ever ends up inside one. a slightly bigger box catches contact
+	const FVector Reach(WallLength * 0.5f + WallTouchMargin, WallThickness * 0.5f + WallTouchMargin, WallHeight * 0.5f);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(DevourBossWallTouch), false, this);
+	for (const TWeakObjectPtr<ADevourBossWall>& Wall : Walls)
+	{
+		TArray<FOverlapResult> Overlaps;
+		World->OverlapMultiByObjectType(Overlaps, Wall->GetActorLocation(), Wall->GetActorQuat(),
+			FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(Reach), Query);
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			AActor* Target = Overlap.GetActor();
+			if (Target && !Target->IsA<ADevourEnemy>())
+			{
+				WallHit(Target);
+			}
+		}
+	}
+}
+
+bool ADevourBoss::PushOutOfWall(AActor* Target, const FVector& Center, const FQuat& Rotation)
+{
+	float Radius = 0.0f;
+	float HalfHeight = 0.0f;
+	Target->GetSimpleCollisionCylinder(Radius, HalfHeight);
+	FVector Local = Rotation.UnrotateVector(Target->GetActorLocation() - Center);
+	// clear of the touch margin too, so standing still afterwards isn't a second hit
+	const float Clear = WallThickness * 0.5f + Radius + WallTouchMargin + 20.0f;
+	const float NearSide = Local.Y >= 0.0f ? 1.0f : -1.0f;
+	for (const float Side : { NearSide, -NearSide })
+	{
+		Local.Y = Side * Clear;
+		FVector Goal = Center + Rotation.RotateVector(Local);
+		Goal.Z = Target->GetActorLocation().Z;
+		if (Target->TeleportTo(Goal, Target->GetActorRotation()))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 void ADevourBoss::BeginWalls()
@@ -118,12 +189,26 @@ void ADevourBoss::SpawnWalls()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	for (const FWallPlan& Plan : WallPlans)
 	{
-		// anyone standing in the footprint when it goes up would get stuck inside, that's the dodge for the telegraph
 		const FQuat Rotation = FRotator(0.0f, Plan.Yaw, 0.0f).Quaternion();
 		FCollisionQueryParams Query(SCENE_QUERY_STAT(DevourBossWallCheck), false, this);
 		const FVector Center(Plan.Center.X, Plan.Center.Y, GroundZ + WallHeight * 0.5f);
-		if (World->OverlapAnyTestByObjectType(Center, Rotation, FCollisionObjectQueryParams(ECC_Pawn),
-			FCollisionShape::MakeBox(FVector(WallLength * 0.5f, WallThickness * 0.5f, WallHeight * 0.5f)), Query))
+		const FCollisionShape Footprint = FCollisionShape::MakeBox(FVector(WallLength * 0.5f, WallThickness * 0.5f, WallHeight * 0.5f));
+		// anyone still standing in the footprint takes the hit and is thrown clear, so they don't get stuck inside
+		TArray<FOverlapResult> Caught;
+		World->OverlapMultiByObjectType(Caught, Center, Rotation, FCollisionObjectQueryParams(ECC_Pawn), Footprint, Query);
+		TSet<AActor*> Thrown;
+		for (const FOverlapResult& Overlap : Caught)
+		{
+			AActor* Target = Overlap.GetActor();
+			if (Target && !Target->IsA<ADevourEnemy>() && !Thrown.Contains(Target))
+			{
+				Thrown.Add(Target);
+				PushOutOfWall(Target, Center, Rotation);
+				WallHit(Target);
+			}
+		}
+		// still occupied (one of the adds, or no room to throw anyone): leave this slab out
+		if (World->OverlapAnyTestByObjectType(Center, Rotation, FCollisionObjectQueryParams(ECC_Pawn), Footprint, Query))
 		{
 			continue;
 		}
@@ -136,6 +221,10 @@ void ADevourBoss::SpawnWalls()
 		}
 	}
 	WallPlans.Reset();
+	if (!Walls.IsEmpty())
+	{
+		GetWorldTimerManager().SetTimer(WallTimer, this, &ADevourBoss::TickWalls, 0.05f, true);
+	}
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, WallRecovery, false);
 }
 

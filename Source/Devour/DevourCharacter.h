@@ -273,6 +273,8 @@ protected:
 	FTimerHandle RollIFrameTimer;
 	bool bRolling = false;
 	double RollReadyTime = 0.0;
+	/** set by a refresh mid roll, so that roll ends without a cooldown */
+	bool bRollRefreshPending = false;
 
 	/** share of missing health restored when a wave is cleared */
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
@@ -385,7 +387,7 @@ public:
 	USkeletalMeshComponent* GetVisualMesh() const;
 
 	/** Constructor */
-	ADevourCharacter();
+	ADevourCharacter(const FObjectInitializer& ObjectInitializer);
 	virtual void OnConstruction(const FTransform& Transform) override;
 
 protected:
@@ -509,6 +511,9 @@ public:
 	/** 0 when ready */
 	UFUNCTION(BlueprintPure, Category="Roll")
 	float GetRollCooldownRemaining() const;
+
+	/** makes the roll ready now, or as soon as the current one ends. bulwark's switch passive */
+	void RefreshRollCooldown();
 
 public:
 

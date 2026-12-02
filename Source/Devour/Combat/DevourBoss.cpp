@@ -30,7 +30,7 @@ ADevourBoss::ADevourBoss()
 	GetCharacterMovement()->MaxWalkSpeed = 300.0f;
 
 	FDevourMeleeAttack& Attack = GetMelee()->Attack;
-	Attack.Damage = 20.0f;
+	Attack.Damage = 16.0f;
 	Attack.Range = 200.0f;
 	Attack.Radius = 140.0f;
 	Attack.WindupTime = 0.8f;

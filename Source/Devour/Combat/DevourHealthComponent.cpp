@@ -36,6 +36,8 @@ void UDevourHealthComponent::HandleTakeAnyDamage(AActor* DamagedActor, float Dam
 		}
 	}
 
+	Damage *= FormDamageTakenMultiplier;
+
 	const float OldHealth = Health;
 	Health = FMath::Clamp(Health - Damage, 0.0f, MaxHealth);
 	OnHealthChanged.Broadcast(this, Health, Health - OldHealth);

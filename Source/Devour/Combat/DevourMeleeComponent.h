@@ -148,6 +148,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee|Combo")
 	bool IsComboLinking() const { return bIsLinkingCombo; }
 
+	/** the swing in progress belongs to an aberration, not the basic attack */
+	bool IsAberrationSwing() const { return bIsAttacking && bActiveAberration; }
+
 	/** the current swing's hit has landed, so only recovery is left */
 	bool IsInRecovery() const { return bIsAttacking && bHitResolved; }
 
@@ -191,8 +194,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	void SetDamageMultiplier(float Multiplier) { DamageMultiplier = FMath::Max(Multiplier, 0.0f); }
 
+	/** the form passive, kept apart so it and the skip buff don't overwrite each other */
+	void SetFormDamageMultiplier(float Multiplier) { FormDamageMultiplier = FMath::Max(Multiplier, 0.0f); }
+
+	/** everything combined, this is what a hit is scaled by */
 	UFUNCTION(BlueprintPure, Category = "Melee")
-	float GetDamageMultiplier() const { return DamageMultiplier; }
+	float GetDamageMultiplier() const { return DamageMultiplier * FormDamageMultiplier; }
 
 protected:
 
@@ -242,6 +249,7 @@ private:
 	float RangeMultiplier = 1.0f;
 	float FlatDamageBonus = 0.0f;
 	float DamageMultiplier = 1.0f;
+	float FormDamageMultiplier = 1.0f;
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
 	FTimerHandle ComboTransitionTimer;

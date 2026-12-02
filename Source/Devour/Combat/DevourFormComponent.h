@@ -190,14 +190,34 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Forms")
 	FDevourFormChanged OnFormChanged;
 
-	/** refused mid swing. true if it actually changed */
+	/** seconds after a switch before the next one is allowed. 0 turns it off */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms", meta = (ClampMin = 0, Units = "s"))
+	float SwitchCooldown = 2.5f;
+
+	/** passive while in executioner. 0.1 = +10% damage */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Passives", meta = (ClampMin = 0))
+	float ExecutionerDamageBonus = 0.1f;
+
+	/** passive while in beast. 0.1 = +10% movement speed */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Passives", meta = (ClampMin = 0))
+	float BeastMoveSpeedBonus = 0.1f;
+
+	/** passive while in mauler. 0.1 = 10% less damage taken */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Passives", meta = (ClampMin = 0, ClampMax = 1))
+	float MaulerDamageReduction = 0.1f;
+
+	/** 0 when the next switch is allowed */
+	UFUNCTION(BlueprintPure, Category = "Forms")
+	float GetSwitchCooldownRemaining() const;
+
+	/** refused for base, during an aberration's swing or while the switch cooldown runs. a basic attack is dropped instead. true if it actually changed */
 	UFUNCTION(BlueprintCallable, Category = "Forms")
 	bool SetForm(EDevourForm NewForm);
 
 	UFUNCTION(BlueprintPure, Category = "Forms")
 	EDevourForm GetForm() const { return CurrentForm; }
 
-	/** base is always open. the rest come from clearing waves that grant them */
+	/** base is where you start and cannot be switched to. the rest come from clearing waves that grant them */
 	/** debug: every form is selectable from the start. off by default, the K key unlocks everything on demand */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms")
 	bool bDebugUnlockAllForms = false;
@@ -220,6 +240,8 @@ protected:
 private:
 
 	void ApplyCurrentForm();
+	/** the stat passives last as long as the form does. bulwark's is a one off, handled in SetForm */
+	void ApplyPassives();
 	void ClearWeapon();
 	void SpawnWeapon(const TArray<FDevourWeaponPart>& Parts);
 
@@ -227,6 +249,9 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> WeaponComponents;
 
 	EDevourForm CurrentForm = EDevourForm::Base;
+
+	/** world time, so pausing the game pauses the cooldown. lives on the pawn, so a respawn starts ready */
+	double SwitchReadyTime = 0.0;
 
 	TSet<EDevourForm> UnlockedForms;
 };

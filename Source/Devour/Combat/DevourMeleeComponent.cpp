@@ -364,7 +364,7 @@ void UDevourMeleeComponent::ResolveHit()
 			}
 			++HitCount;
 
-			UGameplayStatics::ApplyDamage(Target, (ActiveAttack.Damage + FlatDamageBonus) * DamageMultiplier, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
+			UGameplayStatics::ApplyDamage(Target, (ActiveAttack.Damage + FlatDamageBonus) * GetDamageMultiplier(), Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
 
 			// the impact, heard from the target. aberration hits land heavier
 			if (OwnerKind == DevourAudio::EKind::Player || OwnerKind == DevourAudio::EKind::Enemy)

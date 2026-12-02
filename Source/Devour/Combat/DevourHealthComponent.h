@@ -51,6 +51,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Health")
 	bool IsInvulnerable() const { return bInvulnerable; }
 
+	/** the form passive. applied after the modifier slot, so it stacks with carapace */
+	void SetFormDamageTakenMultiplier(float Multiplier) { FormDamageTakenMultiplier = FMath::Max(Multiplier, 0.0f); }
+
 	UFUNCTION(BlueprintPure, Category = "Health")
 	float GetHealth() const { return Health; }
 
@@ -80,4 +83,5 @@ private:
 	float Health = 0.0f;
 	bool bIsDead = false;
 	bool bInvulnerable = false;
+	float FormDamageTakenMultiplier = 1.0f;
 };

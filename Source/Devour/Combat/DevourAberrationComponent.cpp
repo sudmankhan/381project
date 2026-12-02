@@ -39,9 +39,9 @@ UDevourAberrationComponent::UDevourAberrationComponent()
 	//                                                  name       cooldown duration
 	Aberrations.Add(EDevourAberration::Cleave,   MakeAberration(TEXT("Cleave"),   20.f, 5.f));
 	Aberrations.Add(EDevourAberration::Feast,    MakeAberration(TEXT("Feast"),    20.f, 6.f));
-	Aberrations.Add(EDevourAberration::Quake,    MakeAberration(TEXT("Quake"),    20.f, 0.f));
+	Aberrations.Add(EDevourAberration::Quake,    MakeAberration(TEXT("Quake"),    15.f, 0.f));
 	// instant knockback wave, no active window
-	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 8.f, 0.f));
+	Aberrations.Add(EDevourAberration::Carapace, MakeAberration(TEXT("Carapace"), 6.f, 0.f));
 }
 
 void UDevourAberrationComponent::BeginPlay()
@@ -153,7 +153,7 @@ bool UDevourAberrationComponent::TryActivate()
 		Swing->CancelAttack();
 	}
 
-	// class kills grow the matching aberration, read once here
+	// devoured elites rank up the matching aberration, read once here
 	ActiveRank = 0;
 	if (const UDevourProgressionComponent* Progression = Owner->FindComponentByClass<UDevourProgressionComponent>())
 	{

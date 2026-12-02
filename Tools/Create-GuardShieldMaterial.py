@@ -1,4 +1,4 @@
-"""Creates /Game/Devour/Materials/M_DevourGuardShield, the deep crimson see-through shield on a ready Bulwark guard.
+"""Creates /Game/Devour/Materials/M_DevourGuardShield, the warm amber, pulsing, see-through shield on a ready Bulwark guard.
 
 Run it with the editor closed, from the project folder:
   UnrealEditor-Cmd.exe Devour.uproject -run=pythonscript -script="Tools/Create-GuardShieldMaterial.py" -EnablePlugins=PythonScriptPlugin -unattended -nullrhi
@@ -8,7 +8,8 @@ Parameters the game drives at runtime:
   Fade   0..1  how much of the shield is showing (it fades in and out)
   Flash  0..1  a bright spike when a block lands
 Parameters you can tune in the material:
-  Color, Strength (glow), Opacity (how see-through the body is), EdgePower (how tight the bright rim is)
+  Color, Strength (glow), Opacity (how see-through the body is), EdgePower (how tight the bright rim is),
+  PulseSpeed (pulses per second), PulseDepth (0 steady .. 1 fades right out at the low point)
 """
 import unreal
 
@@ -44,15 +45,17 @@ def link(a, b, b_input, a_output=""):
     lib.connect_material_expressions(a, a_output, b, b_input)
 
 
-# deep crimson, a little brighter than the body of the HUD's blood red so it reads against dark floors
+# warm amber, like the torchlight but clean enough to read against it
 color = node(unreal.MaterialExpressionVectorParameter, -900, -300)
 color.set_editor_property("parameter_name", "Color")
-color.set_editor_property("default_value", unreal.LinearColor(0.42, 0.0, 0.03, 1.0))
-strength = scalar("Strength", 3.0, -900, -150)
-opacity = scalar("Opacity", 0.22, -900, 200)
+color.set_editor_property("default_value", unreal.LinearColor(1.0, 0.36, 0.015, 1.0))
+strength = scalar("Strength", 1.6, -900, -150)
+opacity = scalar("Opacity", 0.12, -900, 200)
 fade = scalar("Fade", 1.0, -900, 350)
 flash = scalar("Flash", 0.0, -900, 500)
 edge_power = scalar("EdgePower", 2.5, -900, 650)
+pulse_speed = scalar("PulseSpeed", 0.9, -900, 850)
+pulse_depth = scalar("PulseDepth", 0.55, -900, 1000)
 
 # a rim that glows where the surface turns away from the camera, so the shield has an outline instead of a flat blob
 fresnel = node(unreal.MaterialExpressionFresnel, -650, 650)
@@ -74,9 +77,35 @@ body = node(unreal.MaterialExpressionMultiply, -50, 300)
 link(opacity, body, "A")
 link(shape, body, "B")
 
+# the slow breathing:   1 - PulseDepth * (0.5 + 0.5 * sin(Time * PulseSpeed))
+time = node(unreal.MaterialExpressionTime, -900, 780)
+beats = node(unreal.MaterialExpressionMultiply, -700, 820)
+link(time, beats, "A")
+link(pulse_speed, beats, "B")
+wave = node(unreal.MaterialExpressionSine, -540, 820)
+wave.set_editor_property("period", 1.0)
+link(beats, wave, "")
+half = node(unreal.MaterialExpressionConstant, -540, 900)
+half.set_editor_property("r", 0.5)
+wave_half = node(unreal.MaterialExpressionMultiply, -380, 840)
+link(wave, wave_half, "A")
+link(half, wave_half, "B")
+wave_unit = node(unreal.MaterialExpressionAdd, -220, 860)
+link(wave_half, wave_unit, "A")
+link(half, wave_unit, "B")
+dip = node(unreal.MaterialExpressionMultiply, -60, 900)
+link(pulse_depth, dip, "A")
+link(wave_unit, dip, "B")
+pulse = node(unreal.MaterialExpressionOneMinus, 100, 900)
+link(dip, pulse, "")
+
+pulsed_body = node(unreal.MaterialExpressionMultiply, 60, 300)
+link(body, pulsed_body, "A")
+link(pulse, pulsed_body, "B")
+
 # a block flash makes the whole thing more solid for an instant
 flash_opacity = node(unreal.MaterialExpressionAdd, 150, 400)
-link(body, flash_opacity, "A")
+link(pulsed_body, flash_opacity, "A")
 link(flash, flash_opacity, "B")
 clamp = node(unreal.MaterialExpressionSaturate, 330, 400)
 link(flash_opacity, clamp, "")
@@ -84,14 +113,12 @@ final_opacity = node(unreal.MaterialExpressionMultiply, 500, 400)
 link(clamp, final_opacity, "A")
 link(fade, final_opacity, "B")
 
-# glow: crimson * Strength, kicked brighter by the flash and tied to the rim
+# glow: amber * Strength, breathing with the pulse, kicked brighter by the flash and tied to the rim
 glow = node(unreal.MaterialExpressionMultiply, -450, -230)
 link(color, glow, "A")
 link(strength, glow, "B")
 flash_boost = node(unreal.MaterialExpressionAdd, -250, -60)
-one = node(unreal.MaterialExpressionConstant, -450, -60)
-one.set_editor_property("r", 1.0)
-link(one, flash_boost, "A")
+link(pulse, flash_boost, "A")
 link(flash, flash_boost, "B")
 glow_flash = node(unreal.MaterialExpressionMultiply, -50, -150)
 link(glow, glow_flash, "A")

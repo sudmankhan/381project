@@ -23,7 +23,7 @@ UDevourGameInstance::UDevourGameInstance()
 
 void UDevourGameInstance::TakeLevelSnapshot()
 {
-	Snapshot.ClassScores = ClassScores;
+	Snapshot.ClassRanks = ClassRanks;
 	Snapshot.UnlockedForms = UnlockedForms;
 	Snapshot.UnlockedAberrations = UnlockedAberrations;
 	Snapshot.EquippedAberration = EquippedAberration;
@@ -96,7 +96,7 @@ bool UDevourGameInstance::RestoreLevelSnapshot()
 	{
 		return false;
 	}
-	ClassScores = Snapshot.ClassScores;
+	ClassRanks = Snapshot.ClassRanks;
 	UnlockedForms = Snapshot.UnlockedForms;
 	UnlockedAberrations = Snapshot.UnlockedAberrations;
 	EquippedAberration = Snapshot.EquippedAberration;

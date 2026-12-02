@@ -114,7 +114,7 @@ TSharedRef<SWidget> UDevourLoreCard::RebuildWidget()
 		Backdrop->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
 		Backdrop->SetHorizontalAlignment(HAlign_Center);
 		Backdrop->SetVerticalAlignment(bPausing ? VAlign_Center : VAlign_Top);
-		Backdrop->SetPadding(bPausing ? FMargin(0.0f) : FMargin(0.0f, 140.0f, 0.0f, 0.0f));
+		Backdrop->SetPadding(bPausing ? FMargin(0.0f) : FMargin(0.0f, 196.0f, 0.0f, 0.0f));
 		WidgetTree->RootWidget = Backdrop;
 
 		// a card or a slim strip around the text, at a fixed width so long lines wrap inside the frame

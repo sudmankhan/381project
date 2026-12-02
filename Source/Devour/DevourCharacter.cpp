@@ -22,6 +22,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Combat/DevourHealthComponent.h"
+#include "Combat/DevourCharacterMovement.h"
 #include "Combat/DevourMeleeComponent.h"
 #include "Combat/DevourAberrationComponent.h"
 #include "Combat/DevourHitFeedbackComponent.h"
@@ -51,7 +52,8 @@ namespace
 	constexpr uint64 DebugStatsMessageKey = 0xDE70C001;
 }
 
-ADevourCharacter::ADevourCharacter()
+ADevourCharacter::ADevourCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UDevourCharacterMovement>(ACharacter::CharacterMovementComponentName))
 {
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
@@ -331,8 +333,8 @@ void ADevourCharacter::EnsureAttackInput()
 		AberrationEquipActions.Add(EquipAction);
 	}
 
-	// order has to match EDevourForm
-	const FKey FormKeys[] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
+	// order has to match EDevourForm, starting after Base which has no key
+	const FKey FormKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
 	for (int32 i = 0; i < UE_ARRAY_COUNT(FormKeys); ++i)
 	{
 		UInputAction* FormAction = NewObject<UInputAction>(this);
@@ -584,7 +586,7 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		// temp debug switching
 		for (int32 i = 0; i < FormActions.Num(); ++i)
 		{
-			EnhancedInputComponent->BindAction(FormActions[i], ETriggerEvent::Started, this, &ADevourCharacter::DoSelectForm, static_cast<EDevourForm>(i));
+			EnhancedInputComponent->BindAction(FormActions[i], ETriggerEvent::Started, this, &ADevourCharacter::DoSelectForm, static_cast<EDevourForm>(i + 1));
 		}
 
 
@@ -808,7 +810,15 @@ void ADevourCharacter::EndRoll()
 			ConfigureKnightVisual();
 		}
 	}
-	RollReadyTime = GetWorld()->GetTimeSeconds() + RollCooldown;
+	RollReadyTime = GetWorld()->GetTimeSeconds() + (bRollRefreshPending ? 0.0f : RollCooldown);
+	bRollRefreshPending = false;
+}
+
+void ADevourCharacter::RefreshRollCooldown()
+{
+	RollReadyTime = 0.0;
+	// a roll in progress would start the cooldown again when it ends
+	bRollRefreshPending = bRolling;
 }
 
 void ADevourCharacter::DoAttack()
@@ -836,9 +846,19 @@ bool ADevourCharacter::TryAttackNow()
 
 void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
 {
-	// locked or already equipped is a no-op, only a swing in the way is worth buffering
-	if (!Forms || !Forms->IsFormUnlocked(NewForm) || Forms->GetForm() == NewForm)
+	// base, locked or already equipped is a no-op, only something about to clear is worth buffering
+	if (!Forms || NewForm == EDevourForm::Base || !Forms->IsFormUnlocked(NewForm) || Forms->GetForm() == NewForm)
 	{
+		return;
+	}
+	// a cooldown that outlasts the buffer is refused out loud, and leaves a buffered attack or roll alone
+	if (Forms->GetSwitchCooldownRemaining() > InputBufferTime)
+	{
+		DevourAudio::Play2D(this, DevourAudio::ESound::DevourDenied);
+		if (FormHUD)
+		{
+			FormHUD->FlashFormCooldown();
+		}
 		return;
 	}
 	if (!TryFormNow(NewForm))

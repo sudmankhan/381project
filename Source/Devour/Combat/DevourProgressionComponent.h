@@ -8,8 +8,8 @@
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourRankUp, EDevourForm, EnemyClass, int32, NewRank);
 
-// per class kill score. killing an executioner grows cleave, beast grows feast, mauler grows quake, bulwark grows carapace.
-// scores live in the game instance so they carry across levels
+// aberration ranks and the flat kill bonus. a rank comes only from devouring an elite: devouring one that gives cleave
+// ranks up cleave, and so on. ranks live in the game instance so they carry across levels
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
 class UDevourProgressionComponent : public UActorComponent
 {
@@ -19,19 +19,13 @@ public:
 
 	UDevourProgressionComponent();
 
-	/** score needed for rank 1, 2, 3... length is the max rank */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression")
-	TArray<int32> RankScores = { 5, 15, 30 };
-
+	/** highest rank each aberration can reach, one elite devoured per rank */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression", meta = (ClampMin = 0))
-	int32 RegularKillPoints = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression", meta = (ClampMin = 0))
-	int32 EliteKillPoints = 3;
+	int32 MaxRank = 3;
 
 	/** every kill of any class gives these, stacking forever */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression|Flat", meta = (ClampMin = 0))
-	float MaxHealthPerKill = 2.0f;
+	float MaxHealthPerKill = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression|Flat", meta = (ClampMin = 0))
 	float DamagePerKill = 0.15f;
@@ -43,12 +37,13 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Progression")
 	FDevourRankUp OnRankUp;
 
-	/** flat bonus always applies. the class score only counts for the four classes, base never scores */
+	/** any kill, only feeds the flat bonus */
 	UFUNCTION(BlueprintCallable, Category = "Progression")
-	void RegisterKill(EDevourForm EnemyClass, bool bElite);
+	void RegisterKill();
 
-	UFUNCTION(BlueprintPure, Category = "Progression")
-	int32 GetScore(EDevourForm EnemyClass) const;
+	/** one rank for this aberration, called when its elite is devoured. false for none or when already maxed */
+	UFUNCTION(BlueprintCallable, Category = "Progression")
+	bool RankUp(EDevourAberration Aberration);
 
 	UFUNCTION(BlueprintPure, Category = "Progression")
 	int32 GetRank(EDevourForm EnemyClass) const;
@@ -63,11 +58,7 @@ public:
 	float GetBonusDamage() const { return CappedKills() * DamagePerKill; }
 
 	UFUNCTION(BlueprintPure, Category = "Progression")
-	int32 GetMaxRank() const { return RankScores.Num(); }
-
-	/** score for the next rank, or -1 when maxed */
-	UFUNCTION(BlueprintPure, Category = "Progression")
-	int32 GetNextRankScore(EDevourForm EnemyClass) const;
+	int32 GetMaxRank() const { return MaxRank; }
 
 	/** rank of the class that feeds this aberration. 0 for none */
 	UFUNCTION(BlueprintPure, Category = "Progression")
@@ -89,5 +80,5 @@ private:
 	int32 CappedKills() const { return BonusKillCap > 0 ? FMath::Min(TotalKills, BonusKillCap) : TotalKills; }
 
 	UPROPERTY(Transient)
-	TMap<EDevourForm, int32> Scores;
+	TMap<EDevourForm, int32> Ranks;
 };

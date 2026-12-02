@@ -92,7 +92,7 @@ protected:
 
 	/** enrage at this share of max health */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Phase", meta = (ClampMin = 0, ClampMax = 1))
-	float PhaseTwoHealth = 0.5f;
+	float PhaseTwoHealth = 0.6f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Phase", meta = (ClampMin = 1))
 	float PhaseTwoSpeedMultiplier = 1.2f;
@@ -125,7 +125,7 @@ protected:
 	int32 ComboSwings = 3;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combo", meta = (ClampMin = 0.1))
-	float ComboDamage = 0.8f;
+	float ComboDamage = 1.5f;
 
 	/** the boss glows and builds up for this long before the first swing */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combo", meta = (ClampMin = 0.1, Units = "s"))
@@ -158,7 +158,7 @@ protected:
 	float SlamWidth = 320.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam", meta = (ClampMin = 0.1))
-	float SlamDamage = 1.8f;
+	float SlamDamage = 1.75f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam", meta = (ClampMin = 0.1, Units = "s"))
 	float SlamWindup = 1.4f;
@@ -171,7 +171,7 @@ protected:
 	float SpinRadius = 380.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.1))
-	float SpinDamage = 0.7f;
+	float SpinDamage = 0.75f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.1, Units = "s"))
 	float SpinWindup = 1.1f;
@@ -188,7 +188,7 @@ protected:
 
 	/** walk speed is multiplied by this while it tornadoes at the player */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 1))
-	float SpinSpeedMultiplier = 1.6f;
+	float SpinSpeedMultiplier = 1.15f;
 
 	// leap: marks where the player stands, then jumps there and lands with a ring
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap")
@@ -204,7 +204,7 @@ protected:
 	float LeapRadius = 340.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0.1))
-	float LeapDamage = 1.6f;
+	float LeapDamage = 2.25f;
 
 	/** time the marker sits on the floor before the jump */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0.1, Units = "s"))
@@ -277,6 +277,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0, Units = "s"))
 	float WallRecovery = 0.8f;
 
+	/** flat damage for being caught by a wall as it erupts, or for walking into a standing one */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0))
+	float WallDamage = 60.0f;
+
+	/** walls leave the same target alone for this long, shared between all of them */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0.1, Units = "s"))
+	float WallHitInterval = 1.5f;
+
 	// laser: a beam the length of the arena sweeps a full circle. walls block it, rolling through it works
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "cm"))
 	float LaserLength = 1600.0f;
@@ -285,7 +293,7 @@ protected:
 	float LaserWidth = 130.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.1))
-	float LaserDamage = 0.7f;
+	float LaserDamage = 1.0f;
 
 	/** the beam sits still and glows for this long before it starts sweeping */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.1, Units = "s"))
@@ -293,11 +301,11 @@ protected:
 
 	/** time for one full circle */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.5, Units = "s"))
-	float LaserDuration = 3.6f;
+	float LaserDuration = 7.6f;
 
 	/** the same target can't be hit again for this long, so one pass isn't a death sentence */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0.1, Units = "s"))
-	float LaserHitInterval = 0.6f;
+	float LaserHitInterval = 1.4f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Laser", meta = (ClampMin = 0, Units = "s"))
 	float LaserRecovery = 1.0f;
@@ -312,6 +320,12 @@ private:
 	void BeginWalls();
 	void SpawnWalls();
 	void ClearWalls();
+	/** hurts the target unless a wall already did within the interval */
+	void WallHit(AActor* Target);
+	/** runs while any wall is up, looking for someone walking into one */
+	void TickWalls();
+	/** moves someone out of the footprint of a wall about to erupt. false if there is nowhere to put them */
+	bool PushOutOfWall(AActor* Target, const FVector& Center, const FQuat& Rotation);
 
 	void BeginLaser();
 	void StartLaserSweep();
@@ -329,6 +343,8 @@ private:
 	};
 	TArray<FWallPlan> WallPlans;
 	TArray<TWeakObjectPtr<ADevourBossWall>> Walls;
+	TMap<TWeakObjectPtr<AActor>, double> WallNextHit;
+	FTimerHandle WallTimer;
 
 	TWeakObjectPtr<ADevourGroundMarker> LaserMarker;
 	TMap<TWeakObjectPtr<AActor>, double> LaserNextHit;

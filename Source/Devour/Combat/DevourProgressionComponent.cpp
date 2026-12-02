@@ -40,7 +40,7 @@ void UDevourProgressionComponent::BeginPlay()
 
 	if (const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
 	{
-		Scores = GI->ClassScores;
+		Ranks = GI->ClassRanks;
 		TotalKills = GI->TotalKills;
 	}
 
@@ -62,35 +62,14 @@ void UDevourProgressionComponent::Save() const
 {
 	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
 	{
-		GI->ClassScores = Scores;
+		GI->ClassRanks = Ranks;
 		GI->TotalKills = TotalKills;
 	}
 }
 
-int32 UDevourProgressionComponent::GetNextRankScore(EDevourForm EnemyClass) const
-{
-	const int32 Rank = GetRank(EnemyClass);
-	return RankScores.IsValidIndex(Rank) ? RankScores[Rank] : -1;
-}
-
-int32 UDevourProgressionComponent::GetScore(EDevourForm EnemyClass) const
-{
-	const int32* Score = Scores.Find(EnemyClass);
-	return Score ? *Score : 0;
-}
-
 int32 UDevourProgressionComponent::GetRank(EDevourForm EnemyClass) const
 {
-	const int32 Score = GetScore(EnemyClass);
-	int32 Rank = 0;
-	for (const int32 Needed : RankScores)
-	{
-		if (Score >= Needed)
-		{
-			++Rank;
-		}
-	}
-	return Rank;
+	return FMath::Min(Ranks.FindRef(EnemyClass), MaxRank);
 }
 
 int32 UDevourProgressionComponent::GetRankForAberration(EDevourAberration Aberration) const
@@ -98,9 +77,8 @@ int32 UDevourProgressionComponent::GetRankForAberration(EDevourAberration Aberra
 	return GetRank(ClassForAberration(Aberration));
 }
 
-void UDevourProgressionComponent::RegisterKill(EDevourForm EnemyClass, bool bElite)
+void UDevourProgressionComponent::RegisterKill()
 {
-	// flat growth first, it doesn't care about class
 	++TotalKills;
 	if (const AActor* Owner = GetOwner())
 	{
@@ -117,21 +95,20 @@ void UDevourProgressionComponent::RegisterKill(EDevourForm EnemyClass, bool bEli
 			Melee->SetFlatDamageBonus(GetBonusDamage());
 		}
 	}
-
-	if (AberrationForClass(EnemyClass) == EDevourAberration::None)
-	{
-		Save();
-		return;
-	}
-
-	const int32 OldRank = GetRank(EnemyClass);
-	Scores.FindOrAdd(EnemyClass) += bElite ? EliteKillPoints : RegularKillPoints;
 	Save();
+}
 
-	const int32 NewRank = GetRank(EnemyClass);
-	if (NewRank > OldRank)
+bool UDevourProgressionComponent::RankUp(EDevourAberration Aberration)
+{
+	const EDevourForm EnemyClass = ClassForAberration(Aberration);
+	if (EnemyClass == EDevourForm::Base || GetRank(EnemyClass) >= MaxRank)
 	{
-		// hud banner listens to this
-		OnRankUp.Broadcast(EnemyClass, NewRank);
+		return false;
 	}
+	const int32 NewRank = GetRank(EnemyClass) + 1;
+	Ranks.Add(EnemyClass, NewRank);
+	Save();
+	// hud banner listens to this
+	OnRankUp.Broadcast(EnemyClass, NewRank);
+	return true;
 }

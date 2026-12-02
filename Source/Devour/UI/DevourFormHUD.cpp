@@ -25,6 +25,10 @@
 #include "Combat/DevourProgressionComponent.h"
 #include "GameFramework/GameModeBase.h"
 #include "Engine/World.h"
+#include "Core/DevourLore.h"
+#include "DevourGameMode.h"
+#include "Audio/DevourMusicComponent.h"
+#include "UI/DevourLoreCard.h"
 
 
 namespace
@@ -364,6 +368,8 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 			if (!It->GetHealth()->IsDead())
 			{
 				TrackedBoss = *It;
+				UDevourLoreCard::ShowToast(this, DevourLore::GetBossTitle(), DevourLore::GetBossIntroLine(), 5.0f);
+				SetBossMusic(true);
 				break;
 			}
 		}
@@ -383,6 +389,8 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 		{
 			// tracked while alive and now dead: that was the kill
 			ShowBossBanner(NSLOCTEXT("DevourHUD", "BossFalls", "THE DEVOURER FALLS"), FLinearColor(1.0f, 0.85f, 0.3f));
+			UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetBossFallsLine(), 6.0f);
+			SetBossMusic(false);
 		}
 		TrackedBoss.Reset();
 		LastBossPhase = 1;
@@ -393,6 +401,7 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 	if (Boss->GetPhase() > LastBossPhase)
 	{
 		ShowBossBanner(NSLOCTEXT("DevourHUD", "BossPhase2", "ENRAGED"), FLinearColor(0.95f, 0.15f, 0.1f));
+		UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetBossPhaseTwoLine(), 4.0f);
 	}
 	LastBossPhase = Boss->GetPhase();
 
@@ -562,5 +571,19 @@ void UDevourFormHUD::Refresh()
 
 		Label->SetText(Name);
 		Label->SetColorAndOpacity(FSlateColor(bActive ? FLinearColor(1.0f, 0.85f, 0.1f) : FLinearColor(0.5f, 0.5f, 0.5f, 0.7f)));
+	}
+}
+
+void UDevourFormHUD::SetBossMusic(bool bBoss) const
+{
+	if (const UWorld* World = GetWorld())
+	{
+		if (const ADevourGameMode* GM = Cast<ADevourGameMode>(World->GetAuthGameMode()))
+		{
+			if (GM->Music)
+			{
+				GM->Music->SetBossMusic(bBoss);
+			}
+		}
 	}
 }

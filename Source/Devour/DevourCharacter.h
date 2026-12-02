@@ -159,6 +159,9 @@ protected:
 	/** Q shows or hides the whole hud */
 	void ToggleHUD();
 
+	/** esc or the gamepad menu button. opens or closes the pause menu */
+	void TogglePauseMenu();
+
 public:
 	class ADevourLevelExit* FindLevelExit() const;
 

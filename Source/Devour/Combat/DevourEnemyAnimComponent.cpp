@@ -1,4 +1,5 @@
 #include "DevourEnemyAnimComponent.h"
+#include "Audio/DevourAudio.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
@@ -168,6 +169,6 @@ void UDevourEnemyAnimComponent::PlaySound(USoundBase* Sound) const
 {
 	if (Sound && GetOwner())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
+		DevourAudio::PlaySfxAtLocation(this, Sound, GetOwner()->GetActorLocation());
 	}
 }

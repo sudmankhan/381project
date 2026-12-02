@@ -7,6 +7,8 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Kismet/GameplayStatics.h"
+#include "Core/DevourGameInstance.h"
+#include "Core/DevourLore.h"
 #include "GameFramework/PlayerController.h"
 
 namespace
@@ -44,6 +46,13 @@ TSharedRef<SWidget> UDevourDeathScreen::RebuildWidget()
 		Title = MakeText(WidgetTree, TEXT("Title"), TEXT("YOU DIED"), 84, FLinearColor(0.75f, 0.06f, 0.05f));
 		Title->SetRenderOpacity(0.0f);
 		Column->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
+
+		// a line from the Hunger, deeper in the dungeon it gets more personal
+		const FString LevelKey = UGameplayStatics::GetCurrentLevelName(this);
+		UTextBlock* Line = MakeText(WidgetTree, TEXT("Line"), *DevourLore::GetDeathLine(LevelKey, FMath::Rand()).ToString(), 24, FLinearColor(0.72f, 0.60f, 0.58f));
+		UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(Line);
+		LineSlot->SetHorizontalAlignment(HAlign_Center);
+		LineSlot->SetPadding(FMargin(0.0f, 18.0f, 0.0f, 0.0f));
 
 		Prompt = MakeText(WidgetTree, TEXT("Prompt"), TEXT("Press Enter or click to respawn"), 22, FLinearColor(0.91f, 0.87f, 0.76f));
 		Prompt->SetRenderOpacity(0.0f);
@@ -103,6 +112,11 @@ void UDevourDeathScreen::Respawn()
 		return;
 	}
 	bRespawning = true;
-	// reloading the level rebuilds the arena, the boss and the wave state. progress kept on the game instance survives it
+	// dying wipes whatever this attempt earned: threat, forms, aberrations, ranks go back to what the level began with.
+	// the level reload then rebuilds the arena, the boss and the wave state from that
+	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		GI->RestoreLevelSnapshot();
+	}
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
 }

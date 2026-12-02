@@ -21,8 +21,19 @@ public:
 	/** Constructor */
 	ADevourGameMode();
 
+protected:
+
+	/** a level has begun: remember the progression so a death reload can roll back to it */
+	virtual void BeginPlay() override;
+
+public:
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Waves")
 	TObjectPtr<UDevourWaveComponent> Waves;
+
+	/** level and boss music. assign the tracks on the game mode blueprint */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Audio")
+	TObjectPtr<class UDevourMusicComponent> Music;
 };
 
 

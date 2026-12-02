@@ -4,6 +4,8 @@
 #include "DevourEnemySpawner.h"
 #include "DevourWaveDirector.h"
 #include "Core/DevourGameInstance.h"
+#include "Core/DevourLore.h"
+#include "UI/DevourLoreCard.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -262,6 +264,11 @@ void UDevourWaveComponent::CheckWaveCleared()
 	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
 	{
 		++GI->WavesCleared;
+		const FText ThreatLine = DevourLore::GetThreatLine(GI->WavesCleared);
+		if (!ThreatLine.IsEmpty())
+		{
+			UDevourLoreCard::ShowToast(this, FText::GetEmpty(), ThreatLine, 4.5f);
+		}
 	}
 	// reward the player
 	if (ADevourCharacter* Player = Cast<ADevourCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))

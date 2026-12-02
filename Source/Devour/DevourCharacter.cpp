@@ -1,6 +1,9 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "DevourCharacter.h"
+#include "Core/DevourLore.h"
+#include "UI/DevourLoreCard.h"
+#include "UI/DevourPauseMenu.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -25,6 +28,7 @@
 #include "EngineUtils.h"
 #include "TimerManager.h"
 #include "UI/DevourFormHUD.h"
+#include "Core/DevourGameInstance.h"
 #include "UI/DevourDeathScreen.h"
 #include "Core/DevourLevelExit.h"
 #include "Blueprint/UserWidget.h"
@@ -164,6 +168,11 @@ void ADevourCharacter::ConfigureKnightVisual()
 
 void ADevourCharacter::BeginPlay()
 {
+	// belt and braces with the game mode: the level's starting progression is what a death reload returns to
+	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		GI->EnsureLevelSnapshot(GetWorld());
+	}
 	Super::BeginPlay();
 	ConfigureKnightVisual();
 
@@ -513,6 +522,10 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 
 		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAttack);
 
+		// raw keys so the menu works without another input asset being set up
+		PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ADevourCharacter::TogglePauseMenu);
+		PlayerInputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &ADevourCharacter::TogglePauseMenu);
+
 		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
 		EnhancedInputComponent->BindAction(AberrationAction, ETriggerEvent::Started, this, &ADevourCharacter::DoAberration);
@@ -596,8 +609,10 @@ void ADevourCharacter::DoLook(float Yaw, float Pitch)
 	if (GetController() != nullptr)
 	{
 		// add yaw and pitch input to controller
-		AddControllerYawInput(Yaw);
-		AddControllerPitchInput(Pitch);
+		const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance());
+		const float Sens = GI ? GI->MouseSensitivity : 1.0f;
+		AddControllerYawInput(Yaw * Sens);
+		AddControllerPitchInput(Pitch * Sens);
 	}
 }
 
@@ -915,7 +930,9 @@ void ADevourCharacter::FinishDevour()
 	ADevourEnemy* Target = DevourTarget.Get();
 	if (Target && FVector::DistSquared(Target->GetActorLocation(), GetActorLocation()) <= FMath::Square(DevourRange))
 	{
+		const EDevourForm DevouredOrder = Target->GetGrantedForm();
 		Target->Devour(this);
+		UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetDevourLine(DevouredOrder), 4.0f);
 		HealMissingFraction(DevourHealFraction);
 	}
 	DevourTarget.Reset();
@@ -941,6 +958,7 @@ bool ADevourCharacter::SkipDevour()
 	if (!Target || !Target->Skip()) return false;
 
 	++SkipStacks;
+	UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetSkipLine(), 4.0f);
 	if (Melee) Melee->SetDamageMultiplier(1.0f + GetSkipDamageBonus());
 	HealMissingFraction(SkipHealFraction);
 	return true;
@@ -1040,4 +1058,11 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 	}
 
 	OnPlayerDied(Killer);
+}
+
+void ADevourCharacter::TogglePauseMenu()
+{
+	// a dead player has the death screen, which owns the input
+	if (Health && Health->IsDead()) return;
+	UDevourPauseMenu::Toggle(this);
 }

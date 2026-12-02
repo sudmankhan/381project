@@ -3,6 +3,9 @@
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
 #include "DevourGroundMarker.h"
+#include "Audio/DevourAudio.h"
+#include "Audio/DevourMusicComponent.h"
+#include "DevourGameMode.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -126,6 +129,8 @@ void ADevourBoss::HandleBossHealth(UDevourHealthComponent* HealthComp, float New
 
 void ADevourBoss::HandleBossDeath(UDevourHealthComponent* HealthComp, AActor* Killer)
 {
+	DevourAudio::StopAllLoops(this, 0.2f);
+	DevourAudio::Play2D(this, DevourAudio::ESound::BossDeath);
 	// a half finished spin must not keep hitting from a corpse
 	bDead = true;
 	bPatternActive = false;
@@ -169,6 +174,12 @@ void ADevourBoss::EnterPhaseTwo()
 	Phase = 2;
 	GetCharacterMovement()->MaxWalkSpeed *= PhaseTwoSpeedMultiplier;
 	ShowLabel(TEXT("PHASE 2"), 2.0f);
+	DevourAudio::Play2D(this, DevourAudio::ESound::BossMaskShatter);
+	DevourAudio::Play2D(this, DevourAudio::ESound::BossEnrage);
+	if (const ADevourGameMode* Mode = Cast<ADevourGameMode>(GetWorld()->GetAuthGameMode()); Mode && Mode->Music)
+	{
+		Mode->Music->SetBossPhase(2);
+	}
 	OnPhaseChanged(Phase);
 }
 
@@ -279,6 +290,7 @@ void ADevourBoss::RunPattern(EDevourBossPattern Type)
 	LastPattern = static_cast<int32>(Type);
 	bPatternActive = true;
 	OnPatternStarted(Type);
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossWindup);
 
 	switch (Type)
 	{
@@ -426,6 +438,7 @@ void ADevourBoss::SlamHit()
 		FinishPattern();
 		return;
 	}
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossImpact);
 
 	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
 	const FVector Center = GetActorLocation() + Forward * SlamLength * 0.5f;
@@ -457,6 +470,7 @@ void ADevourBoss::StartSpinning()
 	}
 	SpinElapsed = 0.0f;
 	SpinNextHit = 0.0f;
+	DevourAudio::StartLoop(this, DevourAudio::ESound::BossSpin);
 	ShowLabel(TEXT("SPIN"), SpinDuration);
 	// ring stays up for the whole spin so the danger zone stays readable
 	SpawnRing(SpinRadius, SpinDuration);
@@ -477,6 +491,7 @@ void ADevourBoss::TickSpin()
 	if (SpinElapsed >= SpinDuration)
 	{
 		GetWorldTimerManager().ClearTimer(SpinTimer);
+		DevourAudio::StopLoop(this, DevourAudio::ESound::BossSpin, 0.4f);
 		// dizzy for a moment, that's the opening
 		GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, 0.8f, false);
 	}
@@ -564,6 +579,7 @@ void ADevourBoss::LeapLand()
 	TArray<FOverlapResult> Overlaps;
 	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(LeapRadius), Params);
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossImpact);
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * LeapDamage);
 
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, LeapRecovery, false);
@@ -573,6 +589,7 @@ void ADevourBoss::BeginSummon()
 {
 	FaceTarget();
 	ShowLabel(TEXT("SUMMON"), SummonWindup + SummonRecovery);
+	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossSummon);
 	// same glow as the combo charge, in a different color so it doesn't read as an attack
 	static UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
 	if (GlowBase)

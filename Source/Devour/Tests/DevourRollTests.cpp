@@ -7,6 +7,7 @@
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Combat/DevourMeleeComponent.h"
+#include "Combat/DevourAberrationComponent.h"
 #include "Core/DevourGameInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/Engine.h"
@@ -108,6 +109,60 @@ bool FDevourRollCancelTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Roll has ended"), Player->IsRolling());
 		TestTrue(TEXT("Buffered attack fired after the roll"), Melee->IsAttacking());
 		TestFalse(TEXT("Buffer is spent"), Player->HasBufferedInput());
+	}
+
+	World->EndPlay(EEndPlayReason::Quit);
+	Instance->Shutdown();
+	World->DestroyWorld(false);
+	GEngine->DestroyWorldContext(World);
+	return true;
+}
+
+// carapace cuts through your own swing, the other powers still wait for it
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourCarapacePriorityTest, "Devour.Combat.CarapaceInterruptsSwing",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDevourCarapacePriorityTest::RunTest(const FString& Parameters)
+{
+	UClass* PlayerClass = LoadClass<ADevourCharacter>(nullptr, TEXT("/Game/Devour/Blueprints/BP_DevourCharacter.BP_DevourCharacter_C"));
+	if (!TestNotNull(TEXT("Player blueprint loads"), PlayerClass))
+	{
+		return false;
+	}
+
+	UDevourGameInstance* Instance = NewObject<UDevourGameInstance>(GEngine);
+	Instance->InitializeStandalone();
+	UWorld* World = Instance->GetWorld();
+	FURL URL;
+	URL.AddOption(TEXT("game=/Script/Engine.GameModeBase"));
+	World->SetGameMode(URL);
+	World->InitializeActorsForPlay(URL);
+	World->GetWorldSettings()->NotifyBeginPlay();
+
+	ADevourCharacter* Player = World->SpawnActor<ADevourCharacter>(PlayerClass, FVector(0, 0, 200), FRotator::ZeroRotator);
+	if (TestNotNull(TEXT("Player spawns"), Player))
+	{
+		UDevourMeleeComponent* Melee = Player->GetMelee();
+		UDevourAberrationComponent* Powers = Player->GetAberrations();
+		FDevourMeleeAttack Slow;
+		Slow.WindupTime = 5.0f;
+		Slow.RecoveryTime = 1.0f;
+
+		Powers->UnlockAberration(EDevourAberration::Feast);
+		Powers->Equip(EDevourAberration::Feast);
+		TestTrue(TEXT("Swing starts"), Melee->TryAttackWith(Slow));
+		TestFalse(TEXT("Feast waits for the swing"), Powers->TryActivate());
+		TestTrue(TEXT("The swing is untouched"), Melee->IsAttacking());
+
+		Powers->UnlockAberration(EDevourAberration::Carapace);
+		Powers->Equip(EDevourAberration::Carapace);
+		TestTrue(TEXT("Carapace fires mid swing"), Powers->TryActivate());
+		TestFalse(TEXT("Carapace cancelled the swing"), Melee->IsAttacking());
+
+		// on cooldown now, so a second press must leave the new swing alone
+		TestTrue(TEXT("A new swing starts"), Melee->TryAttackWith(Slow));
+		TestFalse(TEXT("Carapace on cooldown is refused"), Powers->TryActivate());
+		TestTrue(TEXT("A refused press keeps the swing"), Melee->IsAttacking());
 	}
 
 	World->EndPlay(EEndPlayReason::Quit);

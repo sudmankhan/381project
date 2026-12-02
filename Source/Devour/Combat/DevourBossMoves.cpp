@@ -4,6 +4,7 @@
 #include "DevourHealthComponent.h"
 #include "DevourMeleeComponent.h"
 #include "DevourGroundMarker.h"
+#include "Audio/DevourAudio.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -128,6 +129,10 @@ void ADevourBoss::BeginWalls()
 
 void ADevourBoss::SpawnWalls()
 {
+	if (!bDead)
+	{
+		DevourAudio::PlayFrom(this, DevourAudio::ESound::BossWalls);
+	}
 	UWorld* World = GetWorld();
 	if (!World || bDead || GetHealth()->IsDead())
 	{
@@ -194,6 +199,7 @@ void ADevourBoss::StartLaserSweep()
 		return;
 	}
 	ShowLabel(TEXT("LASER"), LaserDuration);
+	DevourAudio::StartLoop(this, DevourAudio::ESound::BossLaser);
 	GetWorldTimerManager().SetTimer(LaserTimer, this, &ADevourBoss::TickLaser, 0.05f, true);
 }
 
@@ -265,6 +271,7 @@ void ADevourBoss::LaserHit()
 
 void ADevourBoss::EndLaser()
 {
+	DevourAudio::StopLoop(this, DevourAudio::ESound::BossLaser, 0.4f);
 	if (AActor* Marker = LaserMarker.Get())
 	{
 		Marker->Destroy();

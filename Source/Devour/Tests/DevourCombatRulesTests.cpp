@@ -155,16 +155,30 @@ bool FDevourBulwarkGuardTest::RunTest(const FString& Parameters)
 	{
 		UDevourHealthComponent* Health = Bulwark->GetHealth();
 		const float Before = Health->GetHealth();
-		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
-		TestEqual(TEXT("Frontal damage is fully blocked"), Health->GetHealth(), Before);
+		TestTrue(TEXT("The guard starts ready"), Bulwark->IsGuardUp());
+
+		// a hit from behind goes through and does not spend the block
 		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Back, nullptr);
 		TestEqual(TEXT("Rear damage goes through"), Health->GetHealth(), Before - 20.0f);
-		// hammering the front never breaks the guard
-		for (int32 Index = 0; Index < 50; ++Index)
-		{
-			UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
-		}
-		TestEqual(TEXT("The guard has no chip break"), Health->GetHealth(), Before - 20.0f);
+		TestTrue(TEXT("A rear hit does not spend the block"), Bulwark->IsGuardUp());
+
+		// the first frontal hit is negated completely
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("The first frontal hit is blocked"), Health->GetHealth(), Before - 20.0f);
+		TestFalse(TEXT("The guard is down after blocking"), Bulwark->IsGuardUp());
+		TestEqual(TEXT("The cooldown is five seconds"), Bulwark->GetBlockCooldownRemaining(), 5.0f, 0.01f);
+
+		// exactly one attack is blocked, the next frontal hits land until the cooldown ends
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("The second frontal hit lands"), Health->GetHealth(), Before - 40.0f);
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("It stays open during the cooldown"), Health->GetHealth(), Before - 60.0f);
+
+		// once the cooldown is over it blocks one more
+		Bulwark->RestoreGuard();
+		TestTrue(TEXT("The guard comes back"), Bulwark->IsGuardUp());
+		UGameplayStatics::ApplyDamage(Bulwark, 20.0f, nullptr, Front, nullptr);
+		TestEqual(TEXT("It blocks one more attack"), Health->GetHealth(), Before - 60.0f);
 	}
 
 	CloseRulesWorld(Instance, World);

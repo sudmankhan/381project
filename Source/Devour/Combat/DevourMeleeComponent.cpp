@@ -2,6 +2,7 @@
 #include "DevourHealthComponent.h"
 #include "AnimNotify_DevourHit.h"
 #include "DevourEnemy.h"
+#include "Audio/DevourAudio.h"
 #include "Animation/AnimMontage.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -149,6 +150,20 @@ bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bo
 	bHitResolved = false;
 	bNotifyDriven = false;
 	bComboTransitionOpen = false;
+
+	// the swing sound. aberrations and the boss have their own, enemies whoosh when the hit lands, so only plain player swings play here
+	if (!bAberration)
+	{
+		switch (DevourAudio::Classify(Owner))
+		{
+		case DevourAudio::EKind::Player:
+			// the last hit of the combo is the heavy one
+			DevourAudio::PlayFrom(Owner, ComboAttacks.Num() > 1 && NextComboAttack >= ComboAttacks.Num() - 1 ? DevourAudio::ESound::PlayerSwingHeavy : DevourAudio::ESound::PlayerSwing);
+			break;
+		default:
+			break;
+		}
+	}
 	OnAttackStarted.Broadcast();
 
 	FTimerManager& Timers = World->GetTimerManager();
@@ -360,6 +375,12 @@ void UDevourMeleeComponent::ResolveHit()
 		}
 
 		const bool bOwnerIsEnemy = Owner->IsA<ADevourEnemy>();
+		const DevourAudio::EKind OwnerKind = DevourAudio::Classify(Owner);
+		// a plain enemy swing whooshes whether or not it connects. the boss has its own sounds
+		if (OwnerKind == DevourAudio::EKind::Enemy)
+		{
+			DevourAudio::PlayFrom(Owner, DevourAudio::ESound::EnemySwing);
+		}
 		int32 HitCount = 0;
 		for (AActor* Target : Targets)
 		{
@@ -376,6 +397,13 @@ void UDevourMeleeComponent::ResolveHit()
 
 			const TSubclassOf<UDamageType> DamageClass = ActiveAttack.bUndodgeable ? TSubclassOf<UDamageType>(UDevourUndodgeableDamage::StaticClass()) : TSubclassOf<UDamageType>(UDamageType::StaticClass());
 			UGameplayStatics::ApplyDamage(Target, (ActiveAttack.Damage + FlatDamageBonus) * DamageMultiplier, Owner->GetInstigatorController(), Owner, DamageClass);
+
+			// the impact, heard from the target. aberration hits land heavier
+			if (OwnerKind == DevourAudio::EKind::Player || OwnerKind == DevourAudio::EKind::Enemy)
+			{
+				const bool bHeavy = OwnerKind == DevourAudio::EKind::Player && bActiveAberration;
+				DevourAudio::PlayFrom(Target, bHeavy ? DevourAudio::ESound::HitHeavy : DevourAudio::ESound::HitFlesh);
+			}
 
 			// only bulwark sources carry an impulse. don't launch the dying, ragdoll takes over
 			const UDevourHealthComponent* TargetHealth = Target->FindComponentByClass<UDevourHealthComponent>();

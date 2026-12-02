@@ -1,6 +1,7 @@
 #include "DevourFormComponent.h"
 #include "DevourCharacter.h"
 #include "Core/DevourGameInstance.h"
+#include "Audio/DevourAudio.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Components/StaticMeshComponent.h"
@@ -216,6 +217,10 @@ bool UDevourFormComponent::SetForm(EDevourForm NewForm)
 
 	CurrentForm = NewForm;
 	ApplyCurrentForm();
+	if (DevourAudio::Classify(GetOwner()) == DevourAudio::EKind::Player)
+	{
+		DevourAudio::Play2D(this, DevourAudio::ESound::FormSwitch);
+	}
 	OnFormChanged.Broadcast(CurrentForm);
 	return true;
 }

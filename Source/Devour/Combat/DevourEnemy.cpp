@@ -7,6 +7,8 @@
 #include "DevourProgressionComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
@@ -16,7 +18,9 @@
 
 ADevourEnemy::ADevourEnemy()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// only a bulwark ticks, for its shield. everything else keeps ticking off
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
@@ -27,6 +31,22 @@ ADevourEnemy::ADevourEnemy()
 	Melee = CreateDefaultSubobject<UDevourMeleeComponent>(TEXT("Melee"));
 	HitFeedback = CreateDefaultSubobject<UDevourHitFeedbackComponent>(TEXT("HitFeedback"));
 	AnimDriver = CreateDefaultSubobject<UDevourEnemyAnimComponent>(TEXT("AnimDriver"));
+
+	// a flattened sphere in front of the enemy, hidden until the class profile makes it a bulwark
+	GuardShield = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GuardShield"));
+	GuardShield->SetupAttachment(GetCapsuleComponent());
+	GuardShield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GuardShield->SetGenerateOverlapEvents(false);
+	GuardShield->SetCanEverAffectNavigation(false);
+	GuardShield->SetCastShadow(false);
+	GuardShield->SetRelativeLocation(FVector(85.0f, 0.0f, 0.0f));
+	GuardShield->SetRelativeScale3D(FVector(0.12f, 1.9f, 1.9f));
+	GuardShield->SetHiddenInGame(true);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	if (SphereFinder.Succeeded())
+	{
+		GuardShield->SetStaticMesh(SphereFinder.Object);
+	}
 
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->MaxWalkSpeed = 350.0f;
@@ -124,6 +144,16 @@ void ADevourEnemy::BeginPlay()
 	if (bGuard)
 	{
 		Health->DamageModifier.BindUObject(this, &ADevourEnemy::ModifyIncomingDamage);
+
+		// the shield. made from the crimson material so Fade and Flash can be driven from the tick
+		static UMaterialInterface* ShieldBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourGuardShield"));
+		if (ShieldBase && GuardShield)
+		{
+			ShieldMaterial = UMaterialInstanceDynamic::Create(ShieldBase, this);
+			ShieldMaterial->SetScalarParameterValue(TEXT("Fade"), 0.0f);
+			GuardShield->SetMaterial(0, ShieldMaterial);
+			SetActorTickEnabled(true);
+		}
 	}
 
 	Health->OnHealthChanged.AddDynamic(this, &ADevourEnemy::HandleHealthChanged);
@@ -359,8 +389,43 @@ float ADevourEnemy::GetSpecialReach() const
 
 bool ADevourEnemy::IsGuardUp() const
 {
-	// up whenever alive. there is no break, the guard only matters from the front
-	return bGuard && !Health->IsDead();
+	// ready only when alive and the last block's cooldown is over. it still only matters from the front
+	return bGuard && !Health->IsDead() && GetBlockCooldownRemaining() <= 0.0f;
+}
+
+void ADevourEnemy::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bGuard || !ShieldMaterial || !GuardShield)
+	{
+		return;
+	}
+
+	// shown while a block is ready. through the cooldown it is gone, then it flickers back to half strength over the last
+	// half second so the player can see the window closing
+	constexpr float WarnTime = 0.5f;
+	const float Cooldown = GetBlockCooldownRemaining();
+	float Target = 1.0f;
+	if (Health->IsDead())
+	{
+		Target = 0.0f;
+	}
+	else if (Cooldown > 0.0f)
+	{
+		Target = Cooldown < WarnTime ? 0.5f * (1.0f - Cooldown / WarnTime) : 0.0f;
+	}
+	ShieldFade = FMath::FInterpTo(ShieldFade, Target, DeltaSeconds, Target > ShieldFade ? 7.0f : 16.0f);
+	ShieldFlash = FMath::Max(0.0f, ShieldFlash - DeltaSeconds * 4.0f);
+
+	ShieldMaterial->SetScalarParameterValue(TEXT("Fade"), ShieldFade);
+	ShieldMaterial->SetScalarParameterValue(TEXT("Flash"), ShieldFlash);
+	GuardShield->SetHiddenInGame(ShieldFade < 0.01f && ShieldFlash <= 0.0f);
+}
+
+float ADevourEnemy::GetBlockCooldownRemaining() const
+{
+	const UWorld* World = GetWorld();
+	return World ? FMath::Max(0.0f, static_cast<float>(BlockReadyTime - World->GetTimeSeconds())) : 0.0f;
 }
 
 float ADevourEnemy::ModifyIncomingDamage(float Damage, AActor* Causer)
@@ -378,6 +443,12 @@ float ADevourEnemy::ModifyIncomingDamage(float Damage, AActor* Causer)
 		return Damage;
 	}
 
+	// this block is spent. the guard is down until the cooldown ends, so the next hit goes straight through
+	ShieldFlash = 1.0f;
+	if (const UWorld* World = GetWorld())
+	{
+		BlockReadyTime = World->GetTimeSeconds() + BlockCooldown;
+	}
 	if (!Melee->IsAttacking())
 	{
 		AnimDriver->PlayBlock();

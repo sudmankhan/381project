@@ -1,5 +1,13 @@
 #include "DevourMenuWidget.h"
+#include "DevourUIStyle.h"
+#include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/ScaleBox.h"
+#include "Components/SizeBox.h"
+#include "Components/WidgetSwitcherSlot.h"
 #include "Core/DevourGameInstance.h"
+#include "Audio/DevourAudio.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Components/Border.h"
@@ -17,7 +25,18 @@ void UDevourLevelButton::Init(int32 InIndex)
 
 void UDevourLevelButton::HandleClicked()
 {
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiClick);
 	OnChosen.Broadcast(LevelIndex);
+}
+
+void UDevourMenuWidget::PlayHover()
+{
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiHover);
+}
+
+void UDevourMenuWidget::PlayClick()
+{
+	DevourAudio::Play2D(this, DevourAudio::ESound::UiClick);
 }
 
 UTextBlock* UDevourMenuWidget::MakeText(const FText& Text, int32 Size)
@@ -27,6 +46,9 @@ UTextBlock* UDevourMenuWidget::MakeText(const FText& Text, int32 Size)
 	FSlateFontInfo Font = Block->GetFont();
 	Font.Size = Size;
 	Block->SetFont(Font);
+	Block->SetColorAndOpacity(FSlateColor(DevourUI::Bone));
+	Block->SetShadowOffset(FVector2D(1.0f, 2.0f));
+	Block->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
 	return Block;
 }
 
@@ -35,9 +57,40 @@ UButton* UDevourMenuWidget::MakeButton(const FText& Label)
 	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 	if (UButtonSlot* Content = Cast<UButtonSlot>(Button->AddChild(MakeText(Label, 28))))
 	{
-		Content->SetPadding(FMargin(48.0f, 10.0f));
+		Content->SetPadding(FMargin(64.0f, 20.0f));
 	}
+	DevourUI::StyleButton(Button);
+	Button->OnHovered.AddDynamic(this, &UDevourMenuWidget::PlayHover);
+	Button->OnClicked.AddDynamic(this, &UDevourMenuWidget::PlayClick);
 	return Button;
+}
+
+USizeBox* UDevourMenuWidget::Sized(UWidget* Child, float Width, float Height)
+{
+	USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	Box->SetMinDesiredWidth(Width);
+	Box->SetMinDesiredHeight(Height);
+	Box->AddChild(Child);
+	return Box;
+}
+
+UWidget* UDevourMenuWidget::MakePanel(UWidget* Child)
+{
+	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	Panel->SetBrush(DevourUI::BoxBrush(TEXT("T_Menu_Panel"), FMargin(0.13f, 0.19f)));
+	Panel->SetPadding(FMargin(128.0f, 64.0f));
+	Panel->SetContent(Child);
+	return Panel;
+}
+
+void UDevourMenuWidget::AddPage(UWidget* Page, EHorizontalAlignment Align, const FMargin& PagePadding)
+{
+	if (UWidgetSwitcherSlot* PageSlot = Cast<UWidgetSwitcherSlot>(Pages->AddChild(Page)))
+	{
+		PageSlot->SetHorizontalAlignment(Align);
+		PageSlot->SetVerticalAlignment(VAlign_Center);
+		PageSlot->SetPadding(PagePadding);
+	}
 }
 
 void UDevourMenuWidget::AddCentered(UVerticalBox* Box, UWidget* Child, float BottomPad)
@@ -53,26 +106,53 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
-		// dark backdrop, content centered
-		UBorder* Root = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Root"));
-		Root->SetBrush(FSlateColorBrush(FLinearColor(0.02f, 0.02f, 0.03f, 1.0f)));
-		Root->SetHorizontalAlignment(HAlign_Center);
-		Root->SetVerticalAlignment(VAlign_Center);
+		// dark fill, the key art over it, then the pages
+		UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = Root;
 
+		auto Fill = [Root](UWidget* Child)
+		{
+			UOverlaySlot* FillSlot = Root->AddChildToOverlay(Child);
+			FillSlot->SetHorizontalAlignment(HAlign_Fill);
+			FillSlot->SetVerticalAlignment(VAlign_Fill);
+		};
+
+		UBorder* Shade = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Shade"));
+		Shade->SetBrush(FSlateColorBrush(FLinearColor(0.02f, 0.02f, 0.03f, 1.0f)));
+		Fill(Shade);
+
+		// cover the screen at any aspect ratio, cropping the art instead of stretching it
+		UScaleBox* Cover = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("Cover"));
+		Cover->SetStretch(EStretch::ScaleToFill);
+		Cover->SetClipping(EWidgetClipping::ClipToBounds);
+		UImage* Art = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Art"));
+		Art->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Background"), FVector2D(1920.0f, 1072.0f)));
+		Cover->AddChild(Art);
+		Fill(Cover);
+
 		Pages = WidgetTree->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass(), TEXT("Pages"));
-		Root->AddChild(Pages);
+		Fill(Pages);
 
 		// main
 		UVerticalBox* Main = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		AddCentered(Main, MakeText(FText::FromString(TEXT("DEVOUR")), 96), 48.0f);
+		if (DevourUI::Texture(TEXT("T_Menu_Logo")))
+		{
+			UImage* Logo = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Logo"));
+			Logo->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Logo"), FVector2D(640.0f, 131.0f)));
+			AddCentered(Main, Logo, 64.0f);
+		}
+		else
+		{
+			AddCentered(Main, MakeText(FText::FromString(TEXT("DEVOUR")), 96), 48.0f);
+		}
 		UButton* Play = MakeButton(FText::FromString(TEXT("Play")));
 		Play->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnPlayClicked);
-		AddCentered(Main, Play, 16.0f);
+		AddCentered(Main, Sized(Play, 420.0f, 88.0f), 16.0f);
 		UButton* Help = MakeButton(FText::FromString(TEXT("Help")));
 		Help->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnHelpClicked);
-		AddCentered(Main, Help, 0.0f);
-		Pages->AddChild(Main);
+		AddCentered(Main, Sized(Help, 420.0f, 88.0f), 0.0f);
+		// the art keeps its figure on the left, so the title and buttons sit on the right
+		AddPage(Main, HAlign_Right, FMargin(0.0f, 0.0f, 160.0f, 0.0f));
 
 		// help. keep in sync with the input setup in DevourCharacter
 		UVerticalBox* HelpPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -97,11 +177,11 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 			"B: Empty the aberration slot\n"
 			"O: Show attack range\n"
 			"P: Show player stats\n"
-			"U: Unlock next level (on level select)")), 24), 32.0f);
+			"U: Unlock next level (on level select)")), 18), 24.0f);
 		UButton* HelpBack = MakeButton(FText::FromString(TEXT("Back")));
 		HelpBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
-		AddCentered(HelpPage, HelpBack, 0.0f);
-		Pages->AddChild(HelpPage);
+		AddCentered(HelpPage, Sized(HelpBack, 300.0f, 76.0f), 0.0f);
+		AddPage(MakePanel(HelpPage), HAlign_Center, FMargin(0.0f));
 
 		// level select, buttons get filled in RefreshLevelList
 		UVerticalBox* Levels = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -111,8 +191,8 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		AddCentered(Levels, MakeText(FText::FromString(TEXT("[U] unlock next level (debug)")), 18), 24.0f);
 		UButton* LevelsBack = MakeButton(FText::FromString(TEXT("Back")));
 		LevelsBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
-		AddCentered(Levels, LevelsBack, 0.0f);
-		Pages->AddChild(Levels);
+		AddCentered(Levels, Sized(LevelsBack, 300.0f, 76.0f), 0.0f);
+		AddPage(MakePanel(Levels), HAlign_Center, FMargin(0.0f));
 
 		Pages->SetActiveWidgetIndex(PageMain);
 	}
@@ -160,14 +240,15 @@ void UDevourMenuWidget::RefreshLevelList()
 			: FText::Format(NSLOCTEXT("DevourMenu", "LevelLocked", "{0}. {1} (locked)"), FText::AsNumber(i + 1), GI->Levels[i].DisplayName);
 		if (UButtonSlot* Content = Cast<UButtonSlot>(Button->AddChild(MakeText(Label, 28))))
 		{
-			Content->SetPadding(FMargin(48.0f, 10.0f));
+			Content->SetPadding(FMargin(96.0f, 24.0f));
 		}
 
+		DevourUI::StyleLevelButton(Button);
 		Button->Init(i);
 		Button->OnChosen.AddDynamic(this, &UDevourMenuWidget::HandleLevelChosen);
 		Button->SetIsEnabled(bUnlocked);
 
-		AddCentered(LevelList, Button, 12.0f);
+		AddCentered(LevelList, Sized(Button, 720.0f, 96.0f), 12.0f);
 	}
 }
 

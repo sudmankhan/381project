@@ -3,6 +3,7 @@
 #include "Core/DevourGameInstance.h"
 #include "Core/DevourLore.h"
 #include "Combat/DevourFormComponent.h"
+#include "UI/DevourTutorialCard.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourPauseSourcesTest, "Devour.Narrative.PauseSourcesStack",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -79,6 +80,37 @@ bool FDevourLoreTextTest::RunTest(const FString& Parameters)
 	{
 		TestFalse(TEXT("Every order has a devour line"), DevourLore::GetDevourLine(Order).IsEmpty());
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDevourTutorialCardTest, "Devour.Narrative.TutorialCardContent",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FDevourTutorialCardTest::RunTest(const FString& Parameters)
+{
+	// each of the four orders teaches its power, the base form has nothing to teach
+	for (const EDevourForm Order : { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark })
+	{
+		UDevourTutorialCard::FContent Content;
+		TestTrue(TEXT("Order has a card"), UDevourTutorialCard::GetContent(Order, Content));
+		TestFalse(TEXT("Power name is filled in"), Content.Power.IsEmpty());
+		TestFalse(TEXT("Description is filled in"), Content.Body.IsEmpty());
+		TestFalse(TEXT("Controls are filled in"), Content.Controls.IsEmpty());
+		const FString Path = UDevourTutorialCard::GetVideoPath(Order);
+		TestTrue(TEXT("Clip is an mp4 under Movies/Tutorial"), Path.EndsWith(TEXT(".mp4")) && Path.Contains(TEXT("Movies/Tutorial")));
+	}
+	UDevourTutorialCard::FContent Base;
+	TestFalse(TEXT("Base form has no card"), UDevourTutorialCard::GetContent(EDevourForm::Base, Base));
+	TestTrue(TEXT("Base form has no clip"), UDevourTutorialCard::GetVideoPath(EDevourForm::Base).IsEmpty());
+
+	// the clip names are one per order
+	TestNotEqual(TEXT("Clips differ"), UDevourTutorialCard::GetVideoPath(EDevourForm::Beast), UDevourTutorialCard::GetVideoPath(EDevourForm::Mauler));
+
+	// a card is shown once per order, tracked on the game instance
+	UDevourGameInstance* GI = NewObject<UDevourGameInstance>();
+	TestFalse(TEXT("Nothing seen at first"), GI->TutorialCardsSeen.Contains(EDevourForm::Executioner));
+	GI->TutorialCardsSeen.Add(EDevourForm::Executioner);
+	TestTrue(TEXT("Seen after it is shown"), GI->TutorialCardsSeen.Contains(EDevourForm::Executioner));
+	TestFalse(TEXT("Other orders still unseen"), GI->TutorialCardsSeen.Contains(EDevourForm::Beast));
 	return true;
 }
 #endif

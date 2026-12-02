@@ -5,6 +5,7 @@
 #include "DevourWaveDirector.h"
 #include "Core/DevourGameInstance.h"
 #include "Core/DevourLore.h"
+#include "Audio/DevourAudio.h"
 #include "UI/DevourLoreCard.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
@@ -94,6 +95,8 @@ void UDevourWaveComponent::BeginNextWave()
 	if (State == EDevourWaveState::Defeated || CurrentWave >= GetTotalWaves()) return;
 	++CurrentWave;
 	State = EDevourWaveState::Fighting;
+	DevourAudio::Play2D(this, DevourAudio::ESound::WaveStart);
+	DevourAudio::StartLoop(GetOwner(), DevourAudio::ESound::AmbTension, 3.0f);
 	if (bUseSpawners)
 	{
 		// every spawner on this wave queues Count enemies
@@ -189,6 +192,11 @@ void UDevourWaveComponent::SpawnNextEnemy()
 	--PendingSpawns;
 	FailedSpawnAttempts = 0;
 	Enemy->FinishSpawning(Enemy->GetActorTransform());
+	DevourAudio::PlayFrom(Enemy, DevourAudio::ESound::EnemySpawn);
+	if (Spawn.Tier == EDevourEnemyTier::Elite)
+	{
+		DevourAudio::PlayFrom(Enemy, DevourAudio::ESound::ScreamElite);
+	}
 	if (PendingSpawns == 0) GetWorld()->GetTimerManager().ClearTimer(SpawnTimer);
 	CheckWaveCleared();
 }
@@ -268,8 +276,11 @@ void UDevourWaveComponent::CheckWaveCleared()
 		if (!ThreatLine.IsEmpty())
 		{
 			UDevourLoreCard::ShowToast(this, FText::GetEmpty(), ThreatLine, 4.5f);
+			DevourAudio::Play2D(this, DevourAudio::ESound::ScreamThreat);
 		}
 	}
+	DevourAudio::Play2D(this, DevourAudio::ESound::WaveClear);
+	DevourAudio::StopLoop(GetOwner(), DevourAudio::ESound::AmbTension, 3.0f);
 	// reward the player
 	if (ADevourCharacter* Player = Cast<ADevourCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0)))
 	{
@@ -297,6 +308,7 @@ void UDevourWaveComponent::CheckWaveCleared()
 void UDevourWaveComponent::PlayerDied(UDevourHealthComponent* Health, AActor* Killer)
 {
 	State = EDevourWaveState::Defeated;
+	DevourAudio::StopLoop(GetOwner(), DevourAudio::ESound::AmbTension, 1.0f);
 	GetWorld()->GetTimerManager().ClearTimer(WaveTimer);
 	GetWorld()->GetTimerManager().ClearTimer(SpawnTimer);
 }

@@ -99,7 +99,14 @@ public:
 	float GetAutoReach() const;
 	float GetSpecialReach() const;
 
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** true while a block is ready: alive and the cooldown from the last block is over */
 	bool IsGuardUp() const;
+	/** seconds until the next block is ready, 0 when it already is */
+	float GetBlockCooldownRemaining() const;
+	/** makes the next block ready immediately */
+	void RestoreGuard() { BlockReadyTime = 0.0; }
 	bool IsBulwark() const { return bGuard; }
 	/** guard stance wants the shield toward the player, ai asks where to stand to cover allies */
 	float GetGuardArcDegrees() const { return GuardArc; }
@@ -200,9 +207,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Lunge", meta = (ClampMin = 0.05, Units = "s"))
 	float LungeDuration = 0.2f;
 
-	// bulwark guard. full immunity to anything that comes from inside the front arc. it never breaks:
-	// the answer is to flank or get behind it. the arc is measured against where the damage came from,
-	// so a piercing line from the front still hurts what stands behind the bulwark but not the bulwark
+	// bulwark guard. it negates exactly one attack that comes from inside the front arc, then the guard is down
+	// for BlockCooldown seconds and everything lands. flanking and rear hits always land. the arc is measured against
+	// where the damage came from, so a piercing line from the front still hurts what stands behind the bulwark
+	/** seconds after a block before the bulwark can block again */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, Units = "s"))
+	float BlockCooldown = 5.0f;
+
 	/** total width of the guarded cone in front */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Guard", meta = (ClampMin = 0, ClampMax = 360, Units = "deg"))
 	float GuardArc = 160.0f;
@@ -287,6 +298,20 @@ private:
 
 	// guard state
 	float ModifyIncomingDamage(float Damage, AActor* Causer);
+
+	/** world time when the next block is ready. 0 means ready from the start */
+	double BlockReadyTime = 0.0;
+
+	// the see-through crimson shield in front of a bulwark. it is there while a block is ready, flashes when one lands,
+	// stays gone through the cooldown, and flickers back in just before the guard returns
+	UPROPERTY(VisibleAnywhere, Category = "Enemy|Guard")
+	TObjectPtr<class UStaticMeshComponent> GuardShield;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> ShieldMaterial;
+
+	float ShieldFade = 0.0f;
+	float ShieldFlash = 0.0f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDevourHealthComponent> Health;

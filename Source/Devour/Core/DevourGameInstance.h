@@ -61,6 +61,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")
 	int32 WavesCleared = 0;
 
+	/** the tutorial power cards already shown this session, by order. each is shown the first time that order is devoured */
+	TSet<EDevourForm> TutorialCardsSeen;
+
 	/** every kill, any class. drives the flat hp and damage bonus */
 	UPROPERTY(BlueprintReadOnly, Category = "Progression")
 	int32 TotalKills = 0;

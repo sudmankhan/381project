@@ -404,6 +404,18 @@ protected:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	virtual void Landed(const FHitResult& Hit) override;
+
+	/** distance walked since the last footstep sound */
+	float FootstepDistance = 0.0f;
+
+	/** the low health sound plays below this fraction of max health */
+	static constexpr float LowHealthSoundFraction = 0.25f;
+	bool bLowHealthSoundOn = false;
+
+	/** how far the player travels between footstep sounds, in cm */
+	static constexpr float FootstepStride = 190.0f;
+
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 protected:

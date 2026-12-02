@@ -2,6 +2,7 @@
 #include "DevourCharacter.h"
 #include "DevourHealthComponent.h"
 #include "DevourDamageNumber.h"
+#include "Audio/DevourAudio.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -43,6 +44,27 @@ void UDevourHitFeedbackComponent::HandleHealthChanged(UDevourHealthComponent* He
 	if (!Owner || !World)
 	{
 		return;
+	}
+
+	// the voice of the thing that was hit. the killing blow plays the death sound instead of a hurt. the boss's own
+	// death is handled in the boss, so it only grunts here
+	const bool bKilled = NewHealth <= 0.0f;
+	switch (DevourAudio::Classify(Owner))
+	{
+	case DevourAudio::EKind::Player:
+		DevourAudio::PlayFrom(Owner, bKilled ? DevourAudio::ESound::PlayerDeath : DevourAudio::ESound::PlayerHurt);
+		break;
+	case DevourAudio::EKind::Enemy:
+		DevourAudio::PlayFrom(Owner, bKilled ? DevourAudio::ESound::EnemyDeath : DevourAudio::ESound::EnemyHurt);
+		break;
+	case DevourAudio::EKind::Boss:
+		if (!bKilled)
+		{
+			DevourAudio::PlayFrom(Owner, DevourAudio::ESound::BossHurt);
+		}
+		break;
+	default:
+		break;
 	}
 
 	if (const ACharacter* Character = Cast<ACharacter>(Owner); Character && FlashMaterial && FlashTime > 0.0f)

@@ -1,4 +1,4 @@
-// the phase two moves and the weak points, split out of DevourBoss.cpp to keep that file readable
+// the phase two moves and the weak point, split out of DevourBoss.cpp to keep that file readable
 #include "DevourBoss.h"
 #include "DevourBossWall.h"
 #include "DevourHealthComponent.h"
@@ -12,34 +12,6 @@
 #include "Engine/OverlapResult.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
-
-bool ADevourBoss::IsCoreExposed() const
-{
-	const UWorld* World = GetWorld();
-	return World && World->GetTimeSeconds() < ExposedUntil;
-}
-
-void ADevourBoss::ExposeCore(float Duration)
-{
-	UWorld* World = GetWorld();
-	if (!World || bDead || Duration <= 0.0f)
-	{
-		return;
-	}
-	ExposedUntil = World->GetTimeSeconds() + Duration;
-	ShowGlow(ExposedColor, 1.2f);
-	ShowLabel(TEXT("CORE EXPOSED - HIT NOW"), Duration);
-	World->GetTimerManager().SetTimer(ExposedTimer, this, &ADevourBoss::EndExposed, Duration, false);
-}
-
-void ADevourBoss::EndExposed()
-{
-	// a newer window may have pushed the end out
-	if (!IsCoreExposed())
-	{
-		GetMesh()->SetOverlayMaterial(nullptr);
-	}
-}
 
 void ADevourBoss::ShowGlow(const FLinearColor& Color, float Strength)
 {
@@ -59,7 +31,7 @@ void ADevourBoss::ShowGlow(const FLinearColor& Color, float Strength)
 
 float ADevourBoss::ModifyBossDamage(float Damage, AActor* Causer)
 {
-	float Multiplier = IsCoreExposed() ? ExposedDamageMultiplier : 1.0f;
+	float Multiplier = 1.0f;
 	if (Causer)
 	{
 		// the back is soft, same arc maths as the guard but flipped
@@ -67,7 +39,7 @@ float ADevourBoss::ModifyBossDamage(float Damage, AActor* Causer)
 		const float Behind = FVector::DotProduct(-GetActorForwardVector().GetSafeNormal2D(), ToCauser);
 		if (Behind >= FMath::Cos(FMath::DegreesToRadians(RearArc * 0.5f)))
 		{
-			Multiplier = FMath::Max(Multiplier, RearDamageMultiplier);
+			Multiplier = RearDamageMultiplier;
 		}
 	}
 	return Damage * Multiplier;
@@ -99,15 +71,16 @@ void ADevourBoss::BeginWalls()
 	WallPlans.Reset();
 
 	const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
-	const float BaseAngle = FMath::FRandRange(0.0f, 360.0f);
+	// the first slab goes between the player and the boss, the rest follow evenly. same layout every time
+	const float BaseAngle = GetActorRotation().Yaw + 180.0f;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	for (int32 i = 0; i < WallCount; ++i)
 	{
-		// spread around the player with some wobble, slabs lie across the line to the player so they read as a ring with gaps
-		const float Angle = BaseAngle + 360.0f * i / WallCount + FMath::FRandRange(-20.0f, 20.0f);
+		// spread around the player, slabs lie across the line to the player so they read as a ring with gaps
+		const float Angle = BaseAngle + 360.0f * i / WallCount;
 		const FVector Dir = FRotator(0.0f, Angle, 0.0f).Vector();
-		const float Distance = FMath::FRandRange(WallDistance.X, WallDistance.Y);
+		const float Distance = (WallDistance.X + WallDistance.Y) * 0.5f;
 		const FVector Center = FVector(Target->GetActorLocation().X, Target->GetActorLocation().Y, GroundZ) + Dir * Distance;
 		// a slab under the boss would just get skipped by the spawn check, so don't plan one there
 		if (FVector::Dist2D(Center, GetActorLocation()) < WallLength * 0.5f + 150.0f)
@@ -171,7 +144,7 @@ void ADevourBoss::BeginLaser()
 	UWorld* World = GetWorld();
 	FaceTarget();
 	LaserElapsed = 0.0f;
-	LaserDir = FMath::RandBool() ? 1.0f : -1.0f;
+	LaserDir = 1.0f;
 	LaserNextHit.Reset();
 	ShowLabel(TEXT("LASER - FIND COVER OR ROLL"), LaserWindup + LaserDuration);
 
@@ -284,7 +257,5 @@ void ADevourBoss::EndLaser()
 		FinishPattern();
 		return;
 	}
-	// worn out after a full sweep, hit it now
-	ExposeCore(ExposedTime);
 	GetWorldTimerManager().SetTimer(PatternTimer, this, &ADevourBoss::FinishPattern, LaserRecovery, false);
 }

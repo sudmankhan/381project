@@ -118,6 +118,9 @@ public:
 
 protected:
 
+	/** plays a one off clip on the anim driver, for moves that aren't a plain swing */
+	void PlayEnemyClip(class UAnimSequence* Clip, float Duration) { AnimDriver->PlayClip(Clip, Duration); }
+
 	/** what an elite gives up when devoured. stand-ins until classes exist */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Devour")
 	EDevourForm GrantedForm = EDevourForm::Base;

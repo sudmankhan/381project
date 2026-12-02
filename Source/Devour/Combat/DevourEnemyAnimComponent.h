@@ -78,6 +78,9 @@ public:
 
 	void PlayHit(bool bHeavy);
 
+	/** a one off clip outside the set, stretched over Duration seconds. nothing happens without a clip */
+	void PlayClip(UAnimSequence* Clip, float Duration) { PlayAction(Clip, Duration); }
+
 	void PlayBlock();
 
 	/** returns true if a death clip took over, so the owner skips the ragdoll */

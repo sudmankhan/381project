@@ -4,6 +4,7 @@
 #include "DevourEnemy.h"
 #include "DevourBoss.generated.h"
 
+class UAnimSequence;
 class UMaterialInstanceDynamic;
 class ADevourBossWall;
 class ADevourGroundMarker;
@@ -21,7 +22,7 @@ enum class EDevourBossPattern : uint8
 	Laser360
 };
 
-// one entry of the boss move list. the ai picks from whatever fits the range and phase
+// how close the player has to be for a move. when it happens is up to the phase's move order
 USTRUCT(BlueprintType)
 struct FDevourBossPattern
 {
@@ -30,27 +31,13 @@ struct FDevourBossPattern
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pattern")
 	EDevourBossPattern Type = EDevourBossPattern::Combo;
 
-	/** player has to be at least this far (cm) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pattern", meta = (ClampMin = 0, Units = "cm"))
-	float MinRange = 0.0f;
-
+	/** the boss chases until the player is this close, then starts the move */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pattern", meta = (ClampMin = 0, Units = "cm"))
 	float MaxRange = 600.0f;
-
-	/** seconds before this move can be picked again */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pattern", meta = (ClampMin = 0, Units = "s"))
-	float Cooldown = 6.0f;
-
-	/** 1 is available from the start, 2 only once the boss is enraged */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pattern", meta = (ClampMin = 1, ClampMax = 2))
-	int32 MinPhase = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pattern", meta = (ClampMin = 0))
-	float Weight = 1.0f;
 };
 
 // final level boss. a wave row like any enemy, but it never flinches, never leaves a corpse to devour,
-// and picks timed patterns instead of only swinging. killing it completes the wave so the exit opens
+// and runs a fixed order of special moves on top of its swing. killing it completes the wave so the exit opens
 UCLASS()
 class ADevourBoss : public ADevourEnemy
 {
@@ -60,21 +47,20 @@ public:
 
 	ADevourBoss();
 
-	/** ai asks this while chasing. starts one fitting pattern and returns true, or false if nothing fits right now */
+	/** ai asks this while chasing. starts the next move in the order and returns true, or false if it isn't time or the player is too far for it */
 	bool TryStartPattern(float DistanceToTarget);
 
-	/** starts one move right now, ignoring range and cooldowns. for tests and bp debugging */
+	/** starts one move right now, ignoring range, timing and the order. for tests and bp debugging */
 	bool ForcePattern(EDevourBossPattern Type);
-
-	/** the boss's weak spot is open: a short window after a slam or the laser, and always from behind */
-	UFUNCTION(BlueprintPure, Category = "Boss")
-	bool IsCoreExposed() const;
-
-	/** opens the core for this long. everything hits harder while it glows */
-	void ExposeCore(float Duration);
 
 	UFUNCTION(BlueprintPure, Category = "Boss")
 	bool IsPatternActive() const { return bPatternActive; }
+
+	/** true while the spin itself is going, the ai keeps driving at the player through it */
+	bool IsSpinning() const { return bSpinning; }
+
+	/** the move running now, or the last one that ran */
+	EDevourBossPattern GetLastPattern() const { return LastPattern; }
 
 	/** 1 or 2 */
 	UFUNCTION(BlueprintPure, Category = "Boss")
@@ -111,7 +97,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Phase", meta = (ClampMin = 1))
 	float PhaseTwoSpeedMultiplier = 1.2f;
 
-	/** cooldowns and the gap between moves are multiplied by this in phase two */
+	/** the gap between moves is multiplied by this in phase two */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Phase", meta = (ClampMin = 0.1, ClampMax = 1))
 	float PhaseTwoCooldownScale = 0.7f;
 
@@ -121,6 +107,14 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Pattern")
 	TArray<FDevourBossPattern> Patterns;
+
+	/** the special moves in the order they happen, looping. the same every fight */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Pattern")
+	TArray<EDevourBossPattern> PhaseOneOrder;
+
+	/** takes over from its first entry once the boss is enraged */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Pattern")
+	TArray<EDevourBossPattern> PhaseTwoOrder;
 
 	/** draws the current move's name over the boss, for testing */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Debug")
@@ -150,6 +144,13 @@ protected:
 	float ComboFinisherRecovery = 1.0f;
 
 	// ground slam: a rectangle straight ahead of the boss
+	/** both swords go up over the warning and are on the floor at its last frame */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam")
+	TObjectPtr<UAnimSequence> SlamRaiseClip;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam")
+	TObjectPtr<UAnimSequence> SlamRecoverClip;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam", meta = (ClampMin = 0, Units = "cm"))
 	float SlamLength = 700.0f;
 
@@ -165,7 +166,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Slam", meta = (ClampMin = 0, Units = "s"))
 	float SlamRecovery = 1.2f;
 
-	// spin: warning ring, then the boss turns and hits everything near it a few times
+	// spin: warning ring, then the boss whirls after the player and hits everything near it a few times
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0, Units = "cm"))
 	float SpinRadius = 380.0f;
 
@@ -176,12 +177,29 @@ protected:
 	float SpinWindup = 1.1f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.2, Units = "s"))
-	float SpinDuration = 1.6f;
+	float SpinDuration = 3.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.1, Units = "s"))
-	float SpinHitInterval = 0.4f;
+	float SpinHitInterval = 0.65f;
+
+	/** full turns per second */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.1))
+	float SpinRevsPerSecond = 4.0f;
+
+	/** walk speed is multiplied by this while it tornadoes at the player */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 1))
+	float SpinSpeedMultiplier = 1.6f;
 
 	// leap: marks where the player stands, then jumps there and lands with a ring
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap")
+	TObjectPtr<UAnimSequence> LeapWindupClip;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap")
+	TObjectPtr<UAnimSequence> LeapAirClip;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap")
+	TObjectPtr<UAnimSequence> LeapLandClip;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Leap", meta = (ClampMin = 0, Units = "cm"))
 	float LeapRadius = 340.0f;
 
@@ -225,23 +243,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Summon", meta = (ClampMin = 0, Units = "s"))
 	float SummonRecovery = 1.0f;
 
-	// weak points: the back is always softer, and the core opens up after the big moves. the bigger bonus wins, they don't stack
+	// weak point: the back is always softer
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 1))
 	float RearDamageMultiplier = 1.75f;
 
 	/** width in degrees of the soft spot centered straight behind the boss */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 10, ClampMax = 360, Units = "deg"))
 	float RearArc = 120.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 1))
-	float ExposedDamageMultiplier = 2.0f;
-
-	/** how long the core stays open after a slam or the laser */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point", meta = (ClampMin = 0, Units = "s"))
-	float ExposedTime = 3.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Weak Point")
-	FLinearColor ExposedColor = FLinearColor(0.1f, 0.8f, 1.0f);
 
 	// walls: slabs around the player that cut up the arena and give cover from the laser
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 1))
@@ -256,7 +264,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls", meta = (ClampMin = 0, Units = "cm"))
 	float WallHeight = 260.0f;
 
-	/** how far from the player the walls go up, min and max */
+	/** the walls go up midway between these distances from the player */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Walls")
 	FVector2D WallDistance = FVector2D(350.0f, 550.0f);
 
@@ -298,7 +306,7 @@ private:
 
 	float ModifyBossDamage(float Damage, AActor* Causer);
 
-	/** marks a pattern as running and kicks off its first step. the callers check range and cooldowns */
+	/** marks a pattern as running and kicks off its first step. the callers check range and timing */
 	void RunPattern(EDevourBossPattern Type);
 
 	void BeginWalls();
@@ -310,7 +318,6 @@ private:
 	void TickLaser();
 	void LaserHit();
 	void EndLaser();
-	void EndExposed();
 
 	/** swaps the glow overlay to this color. one material is shared by every glow */
 	void ShowGlow(const FLinearColor& Color, float Strength);
@@ -327,10 +334,7 @@ private:
 	TMap<TWeakObjectPtr<AActor>, double> LaserNextHit;
 	float LaserElapsed = 0.0f;
 	float LaserDir = 1.0f;
-	double ExposedUntil = 0.0;
 	FTimerHandle LaserTimer;
-	FTimerHandle ExposedTimer;
-
 
 	void BeginLeapSlam();
 	void LeapJump();
@@ -355,7 +359,7 @@ private:
 	void EnterPhaseTwo();
 	void FinishPattern();
 	void FaceTarget();
-	float CooldownScale() const { return Phase >= 2 ? PhaseTwoCooldownScale : 1.0f; }
+	float GapScale() const { return Phase >= 2 ? PhaseTwoCooldownScale : 1.0f; }
 
 	void BeginCombo();
 	void RunComboSwing();
@@ -378,17 +382,23 @@ private:
 	void StartSpinning();
 	void TickSpin();
 	void SpinHit();
+	/** puts speed and facing back to normal. safe to call when not spinning */
+	void StopSpinning();
+	TWeakObjectPtr<ADevourGroundMarker> SpinMarker;
+	bool bSpinning = false;
+	bool bSpinSavedOrient = false;
+	bool bSpinSavedControllerYaw = false;
 
 	/** warning disc on the floor under the boss, fades toward red over Lifetime */
-	void SpawnRing(float Radius, float Lifetime, const FVector* Center = nullptr);
+	ADevourGroundMarker* SpawnRing(float Radius, float Lifetime, const FVector* Center = nullptr);
 
 	int32 Phase = 1;
 	bool bPatternActive = false;
 	bool bDead = false;
 	int32 ComboStep = 0;
-	int32 LastPattern = -1;
+	int32 OrderStep = 0;
+	EDevourBossPattern LastPattern = EDevourBossPattern::Combo;
 	double NextPatternTime = 0.0;
-	TMap<EDevourBossPattern, double> ReadyTime;
 
 	FTimerHandle PatternTimer;
 	FTimerHandle SpinTimer;

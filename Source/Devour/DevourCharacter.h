@@ -291,14 +291,19 @@ protected:
 	float SkipDamageBonus = 0.10f;
 
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0.1, Units = "s"))
-	float HealPulseDuration = 0.9f;
+	float HealPulseDuration = 1.6f;
 
+	/** throbs within one heal pulse */
+	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 1))
+	int32 HealPulseBeats = 3;
+
+	/** deep crimson */
 	UPROPERTY(EditAnywhere, Category="Heal")
-	FLinearColor HealPulseColor = FLinearColor(0.1f, 1.0f, 0.3f, 1.0f);
+	FLinearColor HealPulseColor = FLinearColor(0.55f, 0.0f, 0.025f, 1.0f);
 
-	/** additive, so 1 is a clear green wash and higher blows out toward white */
+	/** additive, so 1 shows the color as is at the top of a beat and higher makes it hotter */
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0))
-	float HealPulseBrightness = 0.8f;
+	float HealPulseBrightness = 1.2f;
 
 	// overlay that fades the tint in and out. same engine material the ground markers use
 	UPROPERTY(Transient)

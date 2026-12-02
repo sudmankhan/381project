@@ -10,6 +10,8 @@
 #include "Audio/DevourAudio.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
+#include "Engine/Texture2D.h"
+#include "Misc/PackageName.h"
 #include "Components/Border.h"
 #include "Components/ButtonSlot.h"
 #include "Components/TextBlock.h"
@@ -106,7 +108,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
-		// dark fill, the key art over it, then the pages
+		// dark fill, the splash art over it if there is one, then the pages
 		UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = Root;
 
@@ -121,24 +123,33 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		Shade->SetBrush(FSlateColorBrush(FLinearColor(0.02f, 0.02f, 0.03f, 1.0f)));
 		Fill(Shade);
 
-		// cover the screen at any aspect ratio, cropping the art instead of stretching it
-		UScaleBox* Cover = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("Cover"));
-		Cover->SetStretch(EStretch::ScaleToFill);
-		Cover->SetClipping(EWidgetClipping::ClipToBounds);
-		UImage* Art = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Art"));
-		Art->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Background"), FVector2D(1920.0f, 1072.0f)));
-		Cover->AddChild(Art);
-		Fill(Cover);
+		// optional splash art: import a texture at this path and it shows, no code change. without it the dark fill is the background
+		if (FPackageName::DoesPackageExist(TEXT("/Game/Devour/UI/Textures/T_Menu_Background")))
+		{
+			if (const UTexture2D* Splash = DevourUI::Texture(TEXT("T_Menu_Background")))
+			{
+				// cover the screen at any aspect ratio, cropping the art instead of stretching it
+				UScaleBox* Cover = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("Cover"));
+				Cover->SetStretch(EStretch::ScaleToFill);
+				Cover->SetClipping(EWidgetClipping::ClipToBounds);
+				UImage* Art = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Art"));
+				Art->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Background"), FVector2D(Splash->GetImportedSize())));
+				Cover->AddChild(Art);
+				Fill(Cover);
+			}
+		}
 
 		Pages = WidgetTree->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass(), TEXT("Pages"));
 		Fill(Pages);
 
 		// main
 		UVerticalBox* Main = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		if (DevourUI::Texture(TEXT("T_Menu_Logo")))
+		if (const UTexture2D* Title = DevourUI::Texture(TEXT("T_Menu_Logo")))
 		{
 			UImage* Logo = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Logo"));
-			Logo->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Logo"), FVector2D(640.0f, 131.0f)));
+			// fixed width, height follows the art. imported size, because GetSizeX is a square placeholder while the editor is still building the texture
+			const FIntPoint Size = Title->GetImportedSize();
+			Logo->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Logo"), FVector2D(640.0f, 640.0f * Size.Y / FMath::Max(Size.X, 1))));
 			AddCentered(Main, Logo, 64.0f);
 		}
 		else
@@ -151,7 +162,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		UButton* Help = MakeButton(FText::FromString(TEXT("Help")));
 		Help->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnHelpClicked);
 		AddCentered(Main, Sized(Help, 420.0f, 88.0f), 0.0f);
-		// the art keeps its figure on the left, so the title and buttons sit on the right
+		// title and buttons sit on the right, leaving the left side for the splash art
 		AddPage(Main, HAlign_Right, FMargin(0.0f, 0.0f, 160.0f, 0.0f));
 
 		// help. keep in sync with the input setup in DevourCharacter

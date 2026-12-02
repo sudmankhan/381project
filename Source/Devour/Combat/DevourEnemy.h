@@ -281,12 +281,6 @@ private:
 
 	void ClearTelegraph();
 
-	/** steady colored overlay on elites so the devour target reads at a glance. color follows the class */
-	void ApplyEliteGlow(float Strength);
-
-	UPROPERTY(Transient)
-	TObjectPtr<class UMaterialInstanceDynamic> EliteGlow;
-
 	TWeakObjectPtr<class ADevourGroundMarker> Telegraph;
 
 	// set by the class profile

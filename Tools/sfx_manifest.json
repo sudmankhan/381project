@@ -22,7 +22,7 @@
   { "name": "A_Devour_Denied", "pri": "P2", "count": 1, "duration": 1, "loop": false, "prompt": "a dull heavy chain clank, rejected, dry, short" },
 
   { "name": "A_Enemy_Spawn", "pri": "P1", "count": 1, "duration": 2, "loop": false, "prompt": "a dead body unfolding and rising, dry bones cracking, then a rasping gasp, horror" },
-  { "name": "A_Enemy_Swing", "pri": "P1", "count": 2, "duration": 1, "loop": false, "prompt": "a crude heavy weapon or claw swing whoosh, fast, aggressive, dry" },
+  { "name": "A_Enemy_Swing_01", "pri": "P1", "count": 1, "duration": 1, "loop": false, "prompt": "a crude heavy weapon or claw swing whoosh, fast, aggressive, dry" },
   { "name": "A_Enemy_Hurt", "pri": "P1", "count": 3, "duration": 1, "loop": false, "prompt": "a short pained rasping gasp from an undead creature being hit, dry, no words" },
   { "name": "A_Enemy_Death", "pri": "P1", "count": 2, "duration": 2.5, "loop": false, "prompt": "an undead creature collapsing to the floor with a last rattling breath, bones and armour clattering" },
   { "name": "A_Enemy_Elite_Aura", "pri": "P2", "count": 1, "duration": 10, "loop": true, "prompt": "a quiet menacing low hum with faint whispering rattles, the presence of a dangerous monster, seamless loop" },

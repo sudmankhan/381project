@@ -438,9 +438,10 @@ void ADevourCharacter::TickHealPulse(float DeltaSeconds)
 		return;
 	}
 
-	// sine so it swells and fades once, not a flat tint
+	// squared sine gives separate throbs that go dark in between, each weaker than the last
 	const float Phase = 1.0f - HealPulseTimeLeft / HealPulseDuration;
-	const float Strength = FMath::Sin(Phase * UE_PI);
+	const float Beat = FMath::Square(FMath::Sin(Phase * HealPulseBeats * UE_PI));
+	const float Strength = Beat * (1.0f - 0.6f * Phase);
 	HealOverlay->SetScalarParameterValue(TEXT("Strength"), Strength * HealPulseBrightness);
 	Body->SetOverlayMaterial(HealOverlay);
 }

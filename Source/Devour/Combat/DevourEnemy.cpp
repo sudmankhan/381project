@@ -6,6 +6,7 @@
 #include "DevourGroundMarker.h"
 #include "DevourProgressionComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
@@ -132,6 +133,38 @@ void ADevourEnemy::BeginPlay()
 	Melee->OnAttackCancelled.AddDynamic(this, &ADevourEnemy::HandleAttackCancelled);
 
 	AnimDriver->Init(AnimSet);
+
+	if (Tier == EDevourEnemyTier::Elite && !bPassive)
+	{
+		ApplyEliteGlow(0.7f);
+	}
+}
+
+void ADevourEnemy::ApplyEliteGlow(float Strength)
+{
+	static UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
+	if (!GlowBase)
+	{
+		return;
+	}
+	if (!EliteGlow)
+	{
+		EliteGlow = UMaterialInstanceDynamic::Create(GlowBase, this);
+	}
+	// same colors as the aberration cards on the hud, so a glow tells you which power the corpse gives
+	FLinearColor Color(0.85f, 0.85f, 0.85f);
+	switch (GrantedForm)
+	{
+	case EDevourForm::Executioner: Color = FLinearColor(0.85f, 0.36f, 0.18f); break;
+	case EDevourForm::Beast:       Color = FLinearColor(0.48f, 0.73f, 0.32f); break;
+	case EDevourForm::Mauler:      Color = FLinearColor(0.72f, 0.49f, 0.22f); break;
+	case EDevourForm::Bulwark:     Color = FLinearColor(0.36f, 0.61f, 0.77f); break;
+	default: break;
+	}
+	EliteGlow->SetVectorParameterValue(TEXT("Color"), Color);
+	EliteGlow->SetScalarParameterValue(TEXT("Strength"), Strength);
+	// through the feedback comp so a hit flash puts the glow back instead of clearing it
+	HitFeedback->SetRestingOverlay(EliteGlow);
 }
 
 void ADevourEnemy::HandleAttackStarted()
@@ -459,6 +492,11 @@ void ADevourEnemy::HandleDeath(UDevourHealthComponent* HealthComp, AActor* Kille
 	// regular corpses are just cleanup, only elites can be devoured
 	const bool bElite = Tier == EDevourEnemyTier::Elite;
 	bDevourable = bElite;
+	// the corpse glows harder, that's the devour prompt
+	if (bElite)
+	{
+		ApplyEliteGlow(1.4f);
+	}
 	// a gate corpse has to wait however long the player takes
 	if (!RequiresDevourToAdvance())
 	{

@@ -28,6 +28,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hit Feedback")
 	bool bShowNumbers = true;
 
+	/** what the body shows between flashes, so a hit flash doesn't strip a permanent overlay like the elite glow. null = nothing */
+	void SetRestingOverlay(UMaterialInterface* Overlay);
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -41,4 +44,7 @@ private:
 	void ClearFlash();
 
 	FTimerHandle FlashTimer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> RestingOverlay;
 };

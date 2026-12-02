@@ -77,7 +77,20 @@ void UDevourHitFeedbackComponent::ClearFlash()
 		const ADevourCharacter* Player = Cast<ADevourCharacter>(Character);
 		if (USkeletalMeshComponent* Body = Player ? Player->GetVisualMesh() : Character->GetMesh())
 		{
-			Body->SetOverlayMaterial(nullptr);
+			Body->SetOverlayMaterial(RestingOverlay);
+		}
+	}
+}
+
+void UDevourHitFeedbackComponent::SetRestingOverlay(UMaterialInterface* Overlay)
+{
+	RestingOverlay = Overlay;
+	// only show it now if no flash is mid way, the flash puts it back when it ends
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()); Character && !GetWorld()->GetTimerManager().IsTimerActive(FlashTimer))
+	{
+		if (USkeletalMeshComponent* Body = Character->GetMesh())
+		{
+			Body->SetOverlayMaterial(RestingOverlay);
 		}
 	}
 }

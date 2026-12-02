@@ -806,6 +806,11 @@ void ADevourCharacter::EndRoll()
 			// back to the locomotion graph
 			GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 			GetMesh()->SetAnimInstanceClass(SavedAnimClass);
+			// that made a new anim instance, which lost the BeginPlay setting. without this every swing after a roll carries us forward
+			if (UAnimInstance* Anim = GetMesh()->GetAnimInstance())
+			{
+				Anim->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
+			}
 			// the knight copies the mannequin's pose through the retarget, which was set up against the old anim instance. point it at the new one
 			ConfigureKnightVisual();
 		}

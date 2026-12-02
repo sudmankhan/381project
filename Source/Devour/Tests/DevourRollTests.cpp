@@ -107,6 +107,9 @@ bool FDevourRollCancelTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Attack pressed mid roll is buffered"), Player->HasBufferedInput());
 		for (int32 Index = 0; Index < 12; ++Index) { ++GFrameCounter; World->Tick(LEVELTICK_All, 0.05f); }
 		TestFalse(TEXT("Roll has ended"), Player->IsRolling());
+		// the roll rebuilds the anim instance, swings must still be unable to move the capsule
+		const UAnimInstance* Anim = Player->GetMesh()->GetAnimInstance();
+		TestTrue(TEXT("Swing root motion stays ignored after a roll"), Anim && Anim->RootMotionMode == ERootMotionMode::IgnoreRootMotion);
 		TestTrue(TEXT("Buffered attack fired after the roll"), Melee->IsAttacking());
 		TestFalse(TEXT("Buffer is spent"), Player->HasBufferedInput());
 	}

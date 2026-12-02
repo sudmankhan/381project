@@ -126,7 +126,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Debug")
 	bool bDebugPatterns = true;
 
-	// combo: a charge up (the tell, until there's an animation), then three rapid swings and a long recovery
+	// combo: a charge up (the tell, until there's an animation), then three swings, each with its own marker, and a long recovery
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combo", meta = (ClampMin = 1))
 	int32 ComboSwings = 3;
 
@@ -141,7 +141,7 @@ protected:
 	FLinearColor ChargeColor = FLinearColor(1.0f, 0.35f, 0.05f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combo", meta = (ClampMin = 0.1))
-	float ComboWindup = 0.3f;
+	float ComboWindup = 0.6f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combo", meta = (ClampMin = 0, Units = "s"))
 	float ComboSwingRecovery = 0.1f;
@@ -173,7 +173,7 @@ protected:
 	float SpinDamage = 0.7f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.1, Units = "s"))
-	float SpinWindup = 0.7f;
+	float SpinWindup = 1.1f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Spin", meta = (ClampMin = 0.2, Units = "s"))
 	float SpinDuration = 1.6f;
@@ -364,11 +364,14 @@ private:
 
 	void BeginGroundSlam();
 	void SlamHit();
+	// the lane as it was shown, the hit uses the same one
+	FVector SlamCenter = FVector::ZeroVector;
+	float SlamYaw = 0.0f;
 
 	/** debug label over the boss. replaces the previous one */
 	void ShowLabel(const FString& Text, float Duration);
 
-	/** damages everything in the overlaps that isn't an enemy. knockback goes along Direction, or away from the boss when it's zero */
+	/** damages everything in the overlaps that isn't an enemy */
 	void DamageOverlaps(const TArray<FOverlapResult>& Overlaps, float Damage);
 
 	void BeginSpin();

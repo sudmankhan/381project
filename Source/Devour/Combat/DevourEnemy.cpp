@@ -124,8 +124,8 @@ void ADevourEnemy::ApplyClassProfile()
 		SetActorScale3D(GetActorScale3D() * Size);
 	}
 
-	// regulars keep dodgeable autos and no aberration. elites get the undodgeable auto
-	bUndodgeableAuto = bElite;
+	// regulars attack as often as their recovery allows, elites on a fixed interval
+	bPacedAuto = bElite;
 	bGuard = Profile.bGuard;
 	// the lunge is the beast's gap-closing aberration, so like the special swing it is elite only
 	bLunge = bElite && Profile.bLunge;
@@ -352,10 +352,9 @@ FDevourMeleeAttack ADevourEnemy::BuildSpecialAttack() const
 	{
 		Swing.Range = SpecialSwing.Range * GetActorScale3D().X;
 	}
-	Swing.WindupTime *= SpecialSwing.Windup;
+	Swing.WindupTime = FMath::Max(Swing.WindupTime * SpecialSwing.Windup, MinTelegraphTime);
 	Swing.KnockbackImpulse *= SpecialSwing.Knockback;
-	// dodgeable, but once it starts charging the volume is fixed where the telegraph showed it
-	Swing.bUndodgeable = false;
+	// once it starts charging the volume is fixed where the telegraph showed it
 	Swing.bCommitAim = true;
 	return Swing;
 }
@@ -363,11 +362,8 @@ FDevourMeleeAttack ADevourEnemy::BuildSpecialAttack() const
 FDevourMeleeAttack ADevourEnemy::BuildAutoAttack() const
 {
 	FDevourMeleeAttack Swing = Melee->Attack;
-	if (bUndodgeableAuto)
-	{
-		Swing.bUndodgeable = true;
-		Swing.bCommitAim = true;
-	}
+	Swing.WindupTime = FMath::Max(Swing.WindupTime, MinTelegraphTime);
+	Swing.bCommitAim = true;
 	return Swing;
 }
 

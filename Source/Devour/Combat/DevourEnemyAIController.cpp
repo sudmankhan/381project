@@ -199,8 +199,8 @@ void ADevourEnemyAIController::Think()
 		return;
 	}
 
-	// range gate: a swing only begins from inside the reach. an elite that is out of reach never hits, so kiting is fair.
-	// once begun it is committed, see the melee component's undodgeable and commit flags
+	// range gate: a swing only begins from inside the reach. once begun it is committed to where it was aimed,
+	// so rolling through it or leaving the marker both dodge it
 	const float AttackReach = Enemy->GetAutoReach();
 	const bool bSpecialReady = Enemy->HasSpecial() && Now >= NextSpecialTime;
 	const bool bInSpecialRange = bSpecialReady && Dist <= Enemy->GetSpecialReach();
@@ -218,8 +218,8 @@ void ADevourEnemyAIController::Think()
 		bool bStarted = false;
 		if (bInSpecialRange)
 		{
-			// aberration: dodgeable, but it keeps charging at where it was aimed even if the player leaves
-			bStarted = Melee->TryAttackWithTarget(Enemy->BuildSpecialAttack(), Target);
+			// aberration: it keeps charging at where it was aimed even if the player leaves
+			bStarted = Melee->TryAttackWith(Enemy->BuildSpecialAttack());
 			if (bStarted)
 			{
 				NextSpecialTime = Now + Enemy->GetSpecialCooldown();
@@ -229,7 +229,7 @@ void ADevourEnemyAIController::Think()
 		}
 		else if (Now >= NextAutoTime)
 		{
-			bStarted = Melee->TryAttackWithTarget(Enemy->BuildAutoAttack(), Target);
+			bStarted = Melee->TryAttackWith(Enemy->BuildAutoAttack());
 			if (bStarted)
 			{
 				NextAutoTime = Now + Enemy->GetAutoInterval();

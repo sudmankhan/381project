@@ -106,7 +106,6 @@ bool UDevourMeleeComponent::CancelAttack()
 	ResetCombo();
 	bIsAttacking = false;
 	bHitResolved = true;
-	CommittedTarget.Reset();
 
 	if (ActiveAttack.Montage)
 	{
@@ -210,22 +209,6 @@ bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bo
 	return true;
 }
 
-bool UDevourMeleeComponent::TryAttackWithTarget(const FDevourMeleeAttack& InAttack, AActor* Target, bool bAberration)
-{
-	// a swing already running keeps its own target
-	if (bIsAttacking)
-	{
-		return false;
-	}
-	CommittedTarget = Target;
-	if (!TryAttackWith(InAttack, bAberration))
-	{
-		CommittedTarget.Reset();
-		return false;
-	}
-	return true;
-}
-
 void UDevourMeleeComponent::DrawHitShape(const FDevourMeleeAttack& InAttack, const FColor& Color, float Duration) const
 {
 #if ENABLE_DRAW_DEBUG
@@ -324,55 +307,41 @@ void UDevourMeleeComponent::ResolveHit()
 		const FVector Origin = ActiveAttack.bCommitAim ? CommittedOrigin : Owner->GetActorLocation();
 		const FVector Forward = ActiveAttack.bCommitAim ? CommittedForward : Owner->GetActorForwardVector();
 
+		// every attack is dodgeable: it only hits what is inside the volume at the hit frame, and i-frames ignore it
 		TArray<AActor*> Targets;
 		FVector Center = Origin;
-		if (ActiveAttack.bUndodgeable)
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourMelee), false, Owner);
+		TArray<FOverlapResult> Overlaps;
+		if (ActiveAttack.Shape == EDevourHitShape::Box)
 		{
-			// range was checked when the swing began. it lands on that target wherever they ended up
-			if (AActor* Locked = CommittedTarget.Get())
-			{
-				const UDevourHealthComponent* LockedHealth = Locked->FindComponentByClass<UDevourHealthComponent>();
-				if (!LockedHealth || !LockedHealth->IsDead())
-				{
-					Targets.Add(Locked);
-				}
-			}
+			const float Length = ActiveAttack.BoxLength * (bActiveAberration ? 1.0f : RangeMultiplier);
+			Center = Origin + Forward * Length * 0.5f;
+			World->OverlapMultiByObjectType(Overlaps, Center, Forward.ToOrientationQuat(), FCollisionObjectQueryParams(ECC_Pawn),
+				FCollisionShape::MakeBox(FVector(Length * 0.5f, ActiveAttack.BoxWidth * 0.5f, 100.0f)), Params);
 		}
 		else
 		{
-			FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourMelee), false, Owner);
-			TArray<FOverlapResult> Overlaps;
-			if (ActiveAttack.Shape == EDevourHitShape::Box)
-			{
-				const float Length = ActiveAttack.BoxLength * (bActiveAberration ? 1.0f : RangeMultiplier);
-				Center = Origin + Forward * Length * 0.5f;
-				World->OverlapMultiByObjectType(Overlaps, Center, Forward.ToOrientationQuat(), FCollisionObjectQueryParams(ECC_Pawn),
-					FCollisionShape::MakeBox(FVector(Length * 0.5f, ActiveAttack.BoxWidth * 0.5f, 100.0f)), Params);
-			}
-			else
-			{
-				// the cleave swing already carries its own reach, don't stack the buff on it
-				const float Reach = ActiveAttack.Range * (bActiveAberration ? 1.0f : RangeMultiplier);
-				Center = Origin + Forward * Reach;
-				World->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity,
-					FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ActiveAttack.Radius), Params);
-			}
-
-			// one actor can show up multiple times (capsule + mesh)
-			for (const FOverlapResult& Overlap : Overlaps)
-			{
-				if (AActor* Candidate = Overlap.GetActor())
-				{
-					Targets.AddUnique(Candidate);
-				}
-			}
-
-			// nearest first so a capped swing takes the front of the line
-			Targets.Sort([&Origin](const AActor& A, const AActor& B)
-			{
-				return FVector::DistSquared2D(A.GetActorLocation(), Origin) < FVector::DistSquared2D(B.GetActorLocation(), Origin);
-			});
+			// the cleave swing already carries its own reach, don't stack the buff on it
+			const float Reach = ActiveAttack.Range * (bActiveAberration ? 1.0f : RangeMultiplier);
+			Center = Origin + Forward * Reach;
+			World->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity,
+				FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(ActiveAttack.Radius), Params);
 		}
+
+		// one actor can show up multiple times (capsule + mesh)
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			if (AActor* Candidate = Overlap.GetActor())
+			{
+				Targets.AddUnique(Candidate);
+			}
+		}
+
+		// nearest first so a capped swing takes the front of the line
+		Targets.Sort([&Origin](const AActor& A, const AActor& B)
+		{
+			return FVector::DistSquared2D(A.GetActorLocation(), Origin) < FVector::DistSquared2D(B.GetActorLocation(), Origin);
+		});
 
 		const bool bOwnerIsEnemy = Owner->IsA<ADevourEnemy>();
 		const DevourAudio::EKind OwnerKind = DevourAudio::Classify(Owner);
@@ -395,8 +364,7 @@ void UDevourMeleeComponent::ResolveHit()
 			}
 			++HitCount;
 
-			const TSubclassOf<UDamageType> DamageClass = ActiveAttack.bUndodgeable ? TSubclassOf<UDamageType>(UDevourUndodgeableDamage::StaticClass()) : TSubclassOf<UDamageType>(UDamageType::StaticClass());
-			UGameplayStatics::ApplyDamage(Target, (ActiveAttack.Damage + FlatDamageBonus) * DamageMultiplier, Owner->GetInstigatorController(), Owner, DamageClass);
+			UGameplayStatics::ApplyDamage(Target, (ActiveAttack.Damage + FlatDamageBonus) * DamageMultiplier, Owner->GetInstigatorController(), Owner, UDamageType::StaticClass());
 
 			// the impact, heard from the target. aberration hits land heavier
 			if (OwnerKind == DevourAudio::EKind::Player || OwnerKind == DevourAudio::EKind::Enemy)
@@ -419,7 +387,7 @@ void UDevourMeleeComponent::ResolveHit()
 
 #if ENABLE_DRAW_DEBUG
 		// aberration swings always show their volume, in a different color so they're easy to tell apart
-		if ((bDebugDraw || bActiveAberration) && !ActiveAttack.bUndodgeable)
+		if (bDebugDraw || bActiveAberration)
 		{
 			const FColor Color = bActiveAberration ? (HitCount > 0 ? FColor::Magenta : FColor::Purple) : (HitCount > 0 ? FColor::Red : FColor::Yellow);
 			if (ActiveAttack.Shape == EDevourHitShape::Box)
@@ -435,7 +403,6 @@ void UDevourMeleeComponent::ResolveHit()
 
 		OnSwingResolved.Broadcast(HitCount, bActiveAberration);
 	}
-	CommittedTarget.Reset();
 
 	// Successful montage playback already scheduled recovery for the full clip.
 	if (!World->GetTimerManager().IsTimerActive(RecoveryTimer))

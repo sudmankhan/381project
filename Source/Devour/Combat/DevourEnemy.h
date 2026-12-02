@@ -78,22 +78,25 @@ public:
 	void StartLunge(AActor* Target);
 	void CancelLunge();
 
-	/** elites only. the aberration swing: dodgeable, committed once it starts charging */
+	/** elites only. the aberration swing, committed once it starts charging */
 	bool HasSpecial() const;
 	FDevourMeleeAttack BuildSpecialAttack() const;
 	float GetSpecialCooldown() const;
 
-	/** elite and boss autos are the stat check. they land on whoever they started on, rolls and position don't matter */
-	bool HasUndodgeableAuto() const { return bUndodgeableAuto; }
+	/** elite and boss autos come on a fixed interval */
+	bool HasPacedAuto() const { return bPacedAuto; }
 
-	/** the regular auto swing as the ai should start it. undodgeable ones come back locked and committed */
+	/** the auto swing as the ai should start it: aim committed, wind-up never shorter than the telegraph floor */
 	FDevourMeleeAttack BuildAutoAttack() const;
 
 	/** how long an elite stands still after finishing its aberration, before any attack can start */
 	float GetAberrationRest() const { return EliteAberrationRest; }
 
 	/** seconds between the starts of two auto swings, 0 = no extra gap beyond recovery */
-	float GetAutoInterval() const { return HasUndodgeableAuto() ? EliteAutoInterval : 0.0f; }
+	float GetAutoInterval() const { return HasPacedAuto() ? EliteAutoInterval : 0.0f; }
+
+	/** shortest wind-up any damaging enemy swing may have */
+	float GetMinTelegraphTime() const { return MinTelegraphTime; }
 
 	/** reach where the ai may start an auto swing. the range gate: out of this, no swing begins */
 	float GetAutoReach() const;
@@ -124,8 +127,12 @@ protected:
 
 	virtual void BeginPlay() override;
 
-	/** for subclasses that skip the class profile (the boss) and still want undodgeable autos */
-	void SetUndodgeableAuto(bool bValue) { bUndodgeableAuto = bValue; }
+	/** for subclasses that skip the class profile (the boss) and still want the paced autos */
+	void SetPacedAuto(bool bValue) { bPacedAuto = bValue; }
+
+	/** fast classes get their wind-up raised to this, long enough to see the marker and step out or roll */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Telegraph", meta = (ClampMin = 0, Units = "s"))
+	float MinTelegraphTime = 0.6f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy")
 	EDevourEnemyTier Tier = EDevourEnemyTier::Regular;
@@ -176,7 +183,7 @@ protected:
 
 	/** start to start gap between elite auto swings. long enough for the player to attack freely in between */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0, Units = "s"))
-	float EliteAutoInterval = 3.5f;
+	float EliteAutoInterval = 2.5f;
 
 	/** rest after an aberration ends, counted from the end of its recovery. the player's window to hit back */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Elite", meta = (ClampMin = 0, Units = "s"))
@@ -284,7 +291,7 @@ private:
 
 	// set by the class profile
 	bool bProfileApplied = false;
-	bool bUndodgeableAuto = false;
+	bool bPacedAuto = false;
 	bool bGuard = false;
 	bool bLunge = false;
 	bool bHasSpecial = false;

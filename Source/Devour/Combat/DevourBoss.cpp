@@ -23,7 +23,7 @@ ADevourBoss::ADevourBoss()
 {
 	// hand tuned numbers, the class table is for the regular and elite crowd
 	bApplyClassProfile = false;
-	SetUndodgeableAuto(true);
+	SetPacedAuto(true);
 	AIControllerClass = ADevourBossAIController::StaticClass();
 
 	GetHealth()->MaxHealth = 2000.0f;
@@ -388,9 +388,9 @@ void ADevourBoss::RunComboSwing()
 
 	FaceTarget();
 	const bool bLast = ComboStep >= ComboSwings - 1;
-	FDevourMeleeAttack Swing = MeleeComp->Attack;
+	FDevourMeleeAttack Swing = BuildAutoAttack();
 	Swing.Damage *= ComboDamage;
-	Swing.WindupTime = ComboWindup;
+	Swing.WindupTime = FMath::Max(ComboWindup, GetMinTelegraphTime());
 	Swing.RecoveryTime = bLast ? ComboFinisherRecovery : ComboSwingRecovery;
 	if (!MeleeComp->TryAttackWith(Swing))
 	{
@@ -419,6 +419,8 @@ void ADevourBoss::BeginGroundSlam()
 	UWorld* World = GetWorld();
 	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
 	const FVector Center = GetActorLocation() + Forward * SlamLength * 0.5f;
+	SlamCenter = Center;
+	SlamYaw = Forward.Rotation().Yaw;
 	const float GroundZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3.0f;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -440,11 +442,9 @@ void ADevourBoss::SlamHit()
 	}
 	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossImpact);
 
-	const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
-	const FVector Center = GetActorLocation() + Forward * SlamLength * 0.5f;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourBossSlam), false, this);
 	TArray<FOverlapResult> Overlaps;
-	World->OverlapMultiByObjectType(Overlaps, Center, FRotator(0.0f, Forward.Rotation().Yaw, 0.0f).Quaternion(),
+	World->OverlapMultiByObjectType(Overlaps, SlamCenter, FRotator(0.0f, SlamYaw, 0.0f).Quaternion(),
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeBox(FVector(SlamLength * 0.5f, SlamWidth * 0.5f, 200.0f)), Params);
 
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SlamDamage);
@@ -510,7 +510,6 @@ void ADevourBoss::SpinHit()
 	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(SpinRadius), Params);
 
-	// zero direction means knockback pushes away from the boss
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * SpinDamage);
 }
 
@@ -577,7 +576,7 @@ void ADevourBoss::LeapLand()
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(DevourBossLeap), false, this);
 	TArray<FOverlapResult> Overlaps;
-	World->OverlapMultiByObjectType(Overlaps, GetActorLocation(), FQuat::Identity,
+	World->OverlapMultiByObjectType(Overlaps, FVector(LeapTarget.X, LeapTarget.Y, GetActorLocation().Z), FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(LeapRadius), Params);
 	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossImpact);
 	DamageOverlaps(Overlaps, GetMelee()->Attack.Damage * LeapDamage);

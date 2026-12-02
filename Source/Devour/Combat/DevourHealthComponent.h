@@ -2,7 +2,6 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "GameFramework/DamageType.h"
 #include "DevourHealthComponent.generated.h"
 
 class UDevourHealthComponent;
@@ -13,13 +12,6 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FDevourDeath, UDevourHealthComponen
 
 // lets something rewrite incoming damage before it lands. return the new amount, 0 cancels
 DECLARE_DELEGATE_RetVal_TwoParams(float, FDevourDamageModifier, float /*Damage*/, AActor* /*Causer*/);
-
-/** damage that ignores roll i-frames. elite and boss auto attacks use it, they are the stat check */
-UCLASS()
-class UDevourUndodgeableDamage : public UDamageType
-{
-	GENERATED_BODY()
-};
 
 // hooks the engine's damage event, so anything calling ApplyDamage just works
 UCLASS(ClassGroup = (Devour), meta = (BlueprintSpawnableComponent))
@@ -44,7 +36,7 @@ public:
 	/** single slot, carapace owns it while parrying */
 	FDevourDamageModifier DamageModifier;
 
-	/** i-frames. every hit is ignored while set. separate from the modifier slot so a roll can't fight carapace */
+	/** i-frames. every hit is ignored while set, no damage type gets through. separate from the modifier slot so a roll can't fight carapace */
 	UFUNCTION(BlueprintCallable, Category = "Health")
 	void SetInvulnerable(bool bValue) { bInvulnerable = bValue; }
 

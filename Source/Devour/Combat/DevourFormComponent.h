@@ -59,6 +59,30 @@ struct FDevourFormData
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourFormChanged, EDevourForm, NewForm);
 
+/** One return animation per combo step; these never add hits or delay a queued next swing. */
+USTRUCT(BlueprintType)
+struct FDevourComboRecovery
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Recovery")
+	TArray<TObjectPtr<UAnimSequence>> Sequences;
+
+	/** Final crossfade into the locomotion graph, in seconds. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Recovery", meta = (ClampMin = 0.02, ClampMax = 0.5))
+	float BlendOutTime = 0.18f;
+};
+
+/** Optional motion between a queued swing and its successor; empty entries chain directly. */
+USTRUCT(BlueprintType)
+struct FDevourComboLinks
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo Links")
+	TArray<TObjectPtr<UAnimSequence>> Sequences;
+};
+
 USTRUCT(BlueprintType)
 struct FDevourFormTiming
 {
@@ -95,6 +119,14 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Timing")
 	TMap<EDevourForm, FDevourFormTiming> FormTimings;
+
+	/** Edit these to substitute authored recovery clips for individual swings. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Recovery")
+	TMap<EDevourForm, FDevourComboRecovery> ComboRecoveries;
+
+	/** Indexed by the outgoing attack. A link consumes the already-queued click, not another attack. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Combo Links")
+	TMap<EDevourForm, FDevourComboLinks> ComboLinks;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Timing", meta = (ClampMin = 0.2, Units = "s"))
 	float BaseAttackInterval = 0.55f;

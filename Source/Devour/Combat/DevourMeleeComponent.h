@@ -70,6 +70,14 @@ struct FDevourMeleeAttack
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack")
 	TObjectPtr<UAnimMontage> Montage = nullptr;
 
+	/** Attack section length in montage seconds, excluding an optional visual return to idle. Zero uses the full montage. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0, Units = "s"))
+	float AttackAnimationLength = 0.0f;
+
+	/** Non-damaging connector, played only when this combo step has a queued successor. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack|Combo")
+	TObjectPtr<UAnimMontage> ComboLinkMontage = nullptr;
+
 	/** lets one clip serve several forms (fast beast, slow mauler) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attack", meta = (ClampMin = 0.1, ClampMax = 4))
 	float PlayRate = 1.0f;
@@ -144,6 +152,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Melee")
 	bool IsAttacking() const { return bIsAttacking; }
 
+	UFUNCTION(BlueprintPure, Category = "Melee|Combo")
+	bool IsComboLinking() const { return bIsLinkingCombo; }
+
 	/** the current swing's hit has landed, so only recovery is left */
 	bool IsInRecovery() const { return bIsAttacking && bHitResolved; }
 
@@ -201,6 +212,7 @@ private:
 	void EndAttack();
 	void OpenComboTransition();
 	void TryAdvanceCombo();
+	void FinishComboLink();
 
 	UFUNCTION()
 	void HandleOwnerDeath(UDevourHealthComponent* HealthComp, AActor* Killer);
@@ -222,6 +234,11 @@ private:
 	double ComboExpiresAt = 0.0;
 	bool bComboInputQueued = false;
 	bool bComboTransitionOpen = false;
+	bool bIsLinkingCombo = false;
+	double SwingStartedAt = 0.0;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveComboLink;
 
 	bool bActiveAberration = false;
 	bool bIsAttacking = false;
@@ -236,4 +253,5 @@ private:
 	FTimerHandle HitTimer;
 	FTimerHandle RecoveryTimer;
 	FTimerHandle ComboTransitionTimer;
+	FTimerHandle ComboLinkTimer;
 };

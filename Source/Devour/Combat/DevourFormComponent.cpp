@@ -94,6 +94,33 @@ UDevourFormComponent::UDevourFormComponent()
 	BulwarkAttackSequences = { SpearA.Object, SpearB.Object, SpearC.Object };
 	BulwarkHitFractions = { 0.21f, 0.15f, 0.27f };
 
+	// New properties inherit these defaults even on existing player blueprints.
+	for (const auto& Entry : { TPair<EDevourForm, const TCHAR*>(EDevourForm::Executioner, TEXT("Executioner")),
+		TPair<EDevourForm, const TCHAR*>(EDevourForm::Beast, TEXT("Beast")),
+		TPair<EDevourForm, const TCHAR*>(EDevourForm::Mauler, TEXT("Mauler")),
+		TPair<EDevourForm, const TCHAR*>(EDevourForm::Bulwark, TEXT("Bulwark")) })
+	{
+		FDevourComboRecovery Recovery;
+		Recovery.BlendOutTime = Entry.Key == EDevourForm::Beast ? 0.12f : 0.18f;
+		const int32 Steps = Entry.Key == EDevourForm::Beast ? 4 : 3;
+		for (int32 Step = 1; Step <= Steps; ++Step)
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Devour/Animations/Recovery/%s_Return_%d"), Entry.Value, Step);
+			ConstructorHelpers::FObjectFinder<UAnimSequence> Return(*Path);
+			Recovery.Sequences.Add(Return.Object);
+		}
+		ComboRecoveries.Add(Entry.Key, MoveTemp(Recovery));
+	}
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> ExecutionerLoop(TEXT("/Game/Devour/Animations/ComboLinks/Executioner_3_To_1"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> BeastChangeSide(TEXT("/Game/Devour/Animations/ComboLinks/Beast_2_To_3"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> BeastLoop(TEXT("/Game/Devour/Animations/ComboLinks/Beast_4_To_1"));
+	FDevourComboLinks ExecutionerLinks;
+	ExecutionerLinks.Sequences = { nullptr, nullptr, ExecutionerLoop.Object };
+	ComboLinks.Add(EDevourForm::Executioner, MoveTemp(ExecutionerLinks));
+	FDevourComboLinks BeastLinks;
+	BeastLinks.Sequences = { nullptr, BeastChangeSide.Object, nullptr, BeastLoop.Object };
+	ComboLinks.Add(EDevourForm::Beast, MoveTemp(BeastLinks));
+
 	// placeholder numbers, tune in bp. windup is only the fallback when a montage has no hit notify
 	// only bulwark knocks back, every other form is 0. hit shapes run smallest to largest: beast, bulwark, executioner, mauler
 	//                                  name           dmg  range radius windup recov knock rate montage
@@ -267,6 +294,8 @@ void UDevourFormComponent::ApplyCurrentForm()
 		}
 		if (Sequences)
 		{
+			const FDevourComboRecovery* Recovery = ComboRecoveries.Find(CurrentForm);
+			const FDevourComboLinks* Links = ComboLinks.Find(CurrentForm);
 			// Reuse the slot of the form's existing attack.
 			const FName Slot = Data->Attack.Montage && !Data->Attack.Montage->SlotAnimTracks.IsEmpty()
 				? Data->Attack.Montage->SlotAnimTracks[0].SlotName : FName(TEXT("DefaultSlot"));
@@ -284,10 +313,37 @@ void UDevourFormComponent::ApplyCurrentForm()
 					? FMath::Max(Timing->StepIntervalScales[Index], 0.1f) : 1.0f;
 				Step.PlayRate = FMath::Max(Sequence->GetPlayLength() * LinkFraction / FMath::Max(AttackInterval * StepScale, 0.15f), 0.1f);
 				const float BlendTime = FMath::Clamp(ComboBlendTime, 0.02f, 0.25f);
-				Step.Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, Slot, BlendTime, BlendTime);
+				UAnimSequence* Return = Recovery && Recovery->Sequences.IsValidIndex(Index) ? Recovery->Sequences[Index].Get() : nullptr;
+				const bool bHasReturn = Return && Return->GetSkeleton() == Sequence->GetSkeleton() && Return->GetPlayLength() > 0.0f;
+				const float BlendOut = bHasReturn ? FMath::Clamp(Recovery->BlendOutTime, 0.02f, 0.5f) : BlendTime;
+				Step.Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, Slot, BlendTime, BlendOut);
 				if (!Step.Montage)
 				{
 					continue;
+				}
+				Step.AttackAnimationLength = Sequence->GetPlayLength();
+				Step.ComboLinkMontage = nullptr;
+				if (Links && Links->Sequences.IsValidIndex(Index))
+				{
+					UAnimSequence* Link = Links->Sequences[Index];
+					if (Link && Link->GetSkeleton() == Sequence->GetSkeleton() && Link->GetPlayLength() > 0.0f)
+					{
+						Step.ComboLinkMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Link, Slot, BlendTime, BlendTime);
+						// Hold its destination pose until the next attack takes over, without fading through idle.
+						if (Step.ComboLinkMontage) Step.ComboLinkMontage->bEnableAutoBlendOut = false;
+					}
+				}
+				if (bHasReturn)
+				{
+					// A continuous second segment avoids fading through idle at the attack/return seam.
+					// Counter the attack's play rate so the return retains its authored duration.
+					FAnimSegment Segment;
+					Segment.SetAnimReference(Return, true);
+					Segment.StartPos = Sequence->GetPlayLength();
+					Segment.AnimPlayRate = 1.0f / Step.PlayRate;
+					FAnimTrack& Track = Step.Montage->SlotAnimTracks[0].AnimTrack;
+					Track.AnimSegments.Add(Segment);
+					Step.Montage->SetCompositeLength(Track.GetLength());
 				}
 				const float Fraction = HitFractions->IsValidIndex(Index) ? (*HitFractions)[Index] : 0.45f;
 				Step.WindupTime = Sequence->GetPlayLength() * FMath::Clamp(Fraction, 0.0f, 1.0f) / FMath::Max(Step.PlayRate, 0.1f);

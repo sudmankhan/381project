@@ -65,6 +65,12 @@ void UDevourMeleeComponent::ConfigureCombo(const TArray<FDevourMeleeAttack>& Att
 
 void UDevourMeleeComponent::ResetCombo()
 {
+	if (ActiveComboLink)
+	{
+		if (ACharacter* Character = Cast<ACharacter>(GetOwner())) Character->StopAnimMontage(ActiveComboLink);
+	}
+	ActiveComboLink = nullptr;
+	bIsLinkingCombo = false;
 	NextComboAttack = 0;
 	ComboExpiresAt = 0.0;
 	bComboInputQueued = false;
@@ -72,6 +78,7 @@ void UDevourMeleeComponent::ResetCombo()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ComboTransitionTimer);
+		World->GetTimerManager().ClearTimer(ComboLinkTimer);
 	}
 }
 
@@ -134,6 +141,7 @@ bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bo
 		ResetCombo();
 	}
 	ActiveAttack = InAttack;
+	SwingStartedAt = World->GetTimeSeconds();
 	CommittedOrigin = Owner->GetActorLocation();
 	CommittedForward = Owner->GetActorForwardVector();
 	bActiveAberration = bAberration;
@@ -160,8 +168,10 @@ bool UDevourMeleeComponent::TryAttackWith(const FDevourMeleeAttack& InAttack, bo
 				Timers.SetTimer(RecoveryTimer, this, &UDevourMeleeComponent::EndAttack, Duration / Rate + ActiveAttack.RecoveryTime / AttackSpeedMultiplier, false);
 				if (!ComboAttacks.IsEmpty() && !bAberration)
 				{
+					const float AttackLength = ActiveAttack.AttackAnimationLength > 0.0f
+						? FMath::Min(ActiveAttack.AttackAnimationLength, Duration) : Duration;
 					Timers.SetTimer(ComboTransitionTimer, this, &UDevourMeleeComponent::OpenComboTransition,
-						FMath::Max(Duration / Rate * FMath::Clamp(ComboTransitionFraction, 0.1f, 1.0f), KINDA_SMALL_NUMBER), false);
+						FMath::Max(AttackLength / Rate * FMath::Clamp(ComboTransitionFraction, 0.1f, 1.0f), KINDA_SMALL_NUMBER), false);
 				}
 				if (!bNotifyDriven)
 				{
@@ -257,8 +267,11 @@ float UDevourMeleeComponent::GetSwingTime() const
 		(ComboAttacks.IsValidIndex(NextComboAttack) ? ComboAttacks[NextComboAttack] : Attack);
 	if (DisplayAttack.Montage)
 	{
-		const float ClipTime = DisplayAttack.Montage->GetPlayLength() / FMath::Max(DisplayAttack.PlayRate * AttackSpeedMultiplier, 0.01f);
 		const bool bComboSwing = !ComboAttacks.IsEmpty() && (!bIsAttacking || !bActiveAberration);
+		const float MontageLength = DisplayAttack.Montage->GetPlayLength();
+		const float AnimationLength = bComboSwing && DisplayAttack.AttackAnimationLength > 0.0f
+			? FMath::Min(DisplayAttack.AttackAnimationLength, MontageLength) : MontageLength;
+		const float ClipTime = AnimationLength / FMath::Max(DisplayAttack.PlayRate * AttackSpeedMultiplier, 0.01f);
 		return bComboSwing ? ClipTime * FMath::Clamp(ComboTransitionFraction, 0.1f, 1.0f)
 			: ClipTime + DisplayAttack.RecoveryTime / AttackSpeedMultiplier;
 	}
@@ -437,19 +450,52 @@ void UDevourMeleeComponent::OpenComboTransition()
 
 void UDevourMeleeComponent::TryAdvanceCombo()
 {
-	if (!bIsAttacking || !bComboInputQueued || !bComboTransitionOpen || !bHitResolved || bActiveAberration)
+	if (!bIsAttacking || !bComboInputQueued || !bComboTransitionOpen || !bHitResolved || bActiveAberration || bIsLinkingCombo)
 	{
 		return;
 	}
-	// Starting the next montage blends directly from the current pose, before recovery to idle.
 	UWorld* World = GetWorld();
 	World->GetTimerManager().ClearTimer(HitTimer);
 	World->GetTimerManager().ClearTimer(RecoveryTimer);
 	World->GetTimerManager().ClearTimer(ComboTransitionTimer);
 	bComboInputQueued = false;
+	const float LinkWindow = ActiveAttack.AttackAnimationLength * ComboTransitionFraction
+		/ FMath::Max(ActiveAttack.PlayRate * AttackSpeedMultiplier, 0.01f);
+	// A late click after the return-to-idle has begun should not rewind the pose
+	// to the earlier connector entry point.
+	if (ActiveAttack.ComboLinkMontage && World->GetTimeSeconds() - SwingStartedAt <= LinkWindow + 0.12f / AttackSpeedMultiplier)
+	{
+		if (ACharacter* Character = Cast<ACharacter>(GetOwner()))
+		{
+			// This replaces the abrupt mirrored-side/loop jump, not an extra attack.
+			const float Duration = Character->PlayAnimMontage(ActiveAttack.ComboLinkMontage, AttackSpeedMultiplier);
+			if (Duration > 0.0f)
+			{
+				ActiveComboLink = ActiveAttack.ComboLinkMontage;
+				bIsLinkingCombo = true;
+				World->GetTimerManager().SetTimer(ComboLinkTimer, this, &UDevourMeleeComponent::FinishComboLink,
+					Duration / AttackSpeedMultiplier, false);
+				return;
+			}
+		}
+	}
+	// Other pairs still blend directly into the next swing.
 	bIsAttacking = false;
 	ComboExpiresAt = World->GetTimeSeconds() + ComboResetTime;
 	TryAttack();
+}
+
+void UDevourMeleeComponent::FinishComboLink()
+{
+	const bool bQueueFollowingSwing = bComboInputQueued;
+	bComboInputQueued = false;
+	bIsLinkingCombo = false;
+	ActiveComboLink = nullptr;
+	bIsAttacking = false;
+	ComboExpiresAt = GetWorld()->GetTimeSeconds() + ComboResetTime;
+	// The first queued click already committed this next attack. Further clicks
+	// during the connector retain the usual one-swing input buffer.
+	if (TryAttack() && bQueueFollowingSwing) bComboInputQueued = true;
 }
 
 void UDevourMeleeComponent::EndAttack()
@@ -474,6 +520,7 @@ void UDevourMeleeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		World->GetTimerManager().ClearTimer(HitTimer);
 		World->GetTimerManager().ClearTimer(RecoveryTimer);
 		World->GetTimerManager().ClearTimer(ComboTransitionTimer);
+		World->GetTimerManager().ClearTimer(ComboLinkTimer);
 	}
 	Super::EndPlay(EndPlayReason);
 }

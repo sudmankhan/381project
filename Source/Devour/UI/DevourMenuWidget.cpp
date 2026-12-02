@@ -149,8 +149,8 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 			UImage* Logo = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Logo"));
 			// fixed width, height follows the art. imported size, because GetSizeX is a square placeholder while the editor is still building the texture
 			const FIntPoint Size = Title->GetImportedSize();
-			Logo->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Logo"), FVector2D(640.0f, 640.0f * Size.Y / FMath::Max(Size.X, 1))));
-			AddCentered(Main, Logo, 64.0f);
+			Logo->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Logo"), FVector2D(800.0f, 800.0f * Size.Y / FMath::Max(Size.X, 1))));
+			AddCentered(Main, Logo, 80.0f);
 		}
 		else
 		{
@@ -162,8 +162,8 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		UButton* Help = MakeButton(FText::FromString(TEXT("Help")));
 		Help->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnHelpClicked);
 		AddCentered(Main, Sized(Help, 420.0f, 88.0f), 0.0f);
-		// title and buttons sit on the right, leaving the left side for the splash art
-		AddPage(Main, HAlign_Right, FMargin(0.0f, 0.0f, 160.0f, 0.0f));
+		// title centered on screen with the buttons stacked under it
+		AddPage(Main, HAlign_Center, FMargin(0.0f));
 
 		// help. keep in sync with the input setup in DevourCharacter
 		UVerticalBox* HelpPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());

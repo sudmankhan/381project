@@ -22,6 +22,7 @@ public class Devour : ModuleRules
 			"Slate",
 			"SlateCore",
 			"IKRig",
+			"AnimGraphRuntime",
 			"PerformanceCaptureCore",
 			"MediaAssets"
 		});

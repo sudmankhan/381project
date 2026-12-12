@@ -386,6 +386,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Appearance")
 	USkeletalMeshComponent* GetVisualMesh() const;
 
+	virtual float PlayAnimMontage(UAnimMontage* AnimMontage, float InPlayRate = 1.f, FName StartSectionName = NAME_None) override;
+	virtual void StopAnimMontage(UAnimMontage* AnimMontage = nullptr) override;
+
 	/** Constructor */
 	ADevourCharacter(const FObjectInitializer& ObjectInitializer);
 	virtual void OnConstruction(const FTransform& Transform) override;

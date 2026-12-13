@@ -53,7 +53,8 @@ foreach ($e in $entries) {
         $fileName = if ($count -gt 1) { "{0}_{1:00}.{2}" -f $e.name, $i, $extension } else { "{0}.{1}" -f $e.name, $extension }
         $jobs += [pscustomobject]@{
             File     = $fileName
-            Prompt   = $e.prompt
+            # a list of prompts is shared out across the variations in order
+            Prompt   = @($e.prompt)[($i - 1) % @($e.prompt).Count]
             Duration = $e.duration
             Loop     = [bool]$e.loop
             Variant  = $i
@@ -106,6 +107,8 @@ foreach ($job in $jobs) {
                 Start-Sleep -Seconds $wait
             } else {
                 Write-Warning ("{0}: failed (HTTP {1}) {2}" -f $job.File, $status, $_.Exception.Message)
+                # the response body says why, e.g. bad key, missing permission or no credits
+                if ($_.ErrorDetails.Message) { Write-Warning $_.ErrorDetails.Message }
                 break
             }
         }

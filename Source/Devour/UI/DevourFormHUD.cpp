@@ -12,8 +12,6 @@
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
-#include "Components/ScaleBox.h"
-#include "Components/ScaleBoxSlot.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Brushes/SlateColorBrush.h"
@@ -32,6 +30,7 @@
 #include "Audio/DevourMusicComponent.h"
 #include "UI/DevourLoreCard.h"
 #include "UI/DevourUIStyle.h"
+#include "UI/DevourSkillInfo.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -42,23 +41,20 @@ namespace
 	// the switcher starts at Executioner, base has no card: with no form taken nothing is selected
 	constexpr int32 NumForms = 4;
 	EDevourForm CardForm(int32 Index) { return static_cast<EDevourForm>(Index + 1); }
-	constexpr int32 NumPowers = 4;
 	const FLinearColor PanelColor(0.025f, 0.021f, 0.020f, 0.94f);
 	const FLinearColor MutedColor(0.52f, 0.50f, 0.46f);
 	const FLinearColor TextColor(0.91f, 0.87f, 0.76f);
-	const FLinearColor PowerColors[] = {
-		FLinearColor(0.85f, 0.36f, 0.18f), FLinearColor(0.48f, 0.73f, 0.32f),
-		FLinearColor(0.72f, 0.49f, 0.22f), FLinearColor(0.36f, 0.61f, 0.77f)
-	};
-	const TCHAR* PowerNames[] = { TEXT("Cleave"), TEXT("Feast"), TEXT("Quake"), TEXT("Carapace") };
-	const TCHAR* PowerDescriptions[] = { TEXT("Wide slashes"), TEXT("Dash / speed / lifesteal"), TEXT("Heavy ground slam"), TEXT("Knockback wave") };
-	const EDevourForm PowerForms[] = { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark };
 	// the translucent grey that drains off a form card while the switch cooldown runs
 	const FLinearColor CooldownGrey(0.22f, 0.22f, 0.22f, 0.5f);
 	const FLinearColor CooldownRefused(0.45f, 0.05f, 0.03f, 0.7f);
 	const FLinearColor ActiveColor(1.0f, 0.78f, 0.28f);
 	// T_Icon_<name> for each card
 	const TCHAR* FormIconNames[] = { TEXT("Executioner"), TEXT("Beast"), TEXT("Mauler"), TEXT("Bulwark") };
+	// one per card. the figures are typed in, they don't follow the Forms|Passives settings
+	const TCHAR* PassiveDescriptions[] = {
+		TEXT("(effect: +10% damage)"), TEXT("(effect: +10% move speed)"),
+		TEXT("(effect: -10% damage taken)"), TEXT("effect: refreshes the roll cooldown on switch")
+	};
 	const FLinearColor DeniedColor(1.0f, 0.22f, 0.12f);
 	const FLinearColor LockedArtColor(0.2f, 0.18f, 0.15f, 0.85f);
 
@@ -115,58 +111,8 @@ namespace
 		return Border;
 	}
 
-	// the HUD sized copies made by Tools/Make-HudArt.ps1. the full size sigils have no mips and shimmer this small
-	FSlateBrush SigilBrush(int32 Power, bool bWhite, float Size)
-	{
-		return DevourUI::ImageBrush(*FString::Printf(TEXT("Hud/T_Lore_Sigil_%s%s_Hud"), PowerNames[Power], bWhite ? TEXT("_White") : TEXT("")), FVector2D(Size));
-	}
-
-	struct FSigil
-	{
-		UOverlay* Stack;
-		UImage* Art;
-		UImage* LockedArt;
-		UProgressBar* Shade;
-	};
-
-	// the color sigil, the dim silhouette shown while locked, and a cooldown shade cut to the same shape
-	FSigil Sigil(UWidgetTree* Tree, const TCHAR* Prefix, int32 Index, float Size)
-	{
-		FSigil Result;
-		Result.Stack = Tree->ConstructWidget<UOverlay>();
-		auto Layer = [&Result](UWidget* Widget)
-		{
-			UOverlaySlot* Slot = Result.Stack->AddChildToOverlay(Widget);
-			Slot->SetHorizontalAlignment(HAlign_Fill);
-			Slot->SetVerticalAlignment(VAlign_Fill);
-		};
-		Result.Art = Tree->ConstructWidget<UImage>(UImage::StaticClass(), *FString::Printf(TEXT("%sArt%d"), Prefix, Index));
-		Result.Art->SetBrush(SigilBrush(Index, false, Size));
-		Layer(Result.Art);
-		Result.LockedArt = Tree->ConstructWidget<UImage>(UImage::StaticClass(), *FString::Printf(TEXT("%sLockedArt%d"), Prefix, Index));
-		Result.LockedArt->SetBrush(SigilBrush(Index, true, Size));
-		Result.LockedArt->SetColorAndOpacity(LockedArtColor);
-		Result.LockedArt->SetVisibility(ESlateVisibility::Collapsed);
-		Layer(Result.LockedArt);
-		Result.Shade = Tree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), *FString::Printf(TEXT("%sShade%d"), Prefix, Index));
-		FSlateBrush Nothing;
-		Nothing.DrawAs = ESlateBrushDrawType::NoDrawType;
-		Result.Shade->SetWidgetStyle(FProgressBarStyle().SetBackgroundImage(Nothing).SetFillImage(SigilBrush(Index, false, Size)));
-		// masked from the top, so the art comes back from the bottom up as the cooldown drains
-		Result.Shade->SetBarFillType(EProgressBarFillType::TopToBottom);
-		Result.Shade->SetBarFillStyle(EProgressBarFillStyle::Mask);
-		Result.Shade->SetBorderPadding(FVector2D::ZeroVector);
-		Result.Shade->SetFillColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.82f));
-		Result.Shade->SetPercent(0.0f);
-		Layer(Result.Shade);
-		return Result;
-	}
-
 	// corner brackets of the 9-slice HUD frames, as a share of each texture
 	const FMargin PanelSlice(0.07f, 0.13f);
-	const FMargin CardSlice(0.075f, 0.17f);
-	// the chains reach much further in than a plain corner
-	const FMargin ChainSlice(0.19f, 0.47f);
 	const FMargin FormSlice(0.07f, 0.15f);
 
 	// where the fill sits inside each bar frame, as a share of the frame's size
@@ -234,7 +180,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 		Vitals->SetContent(HealthColumn);
 		UHorizontalBox* HealthTitle = WidgetTree->ConstructWidget<UHorizontalBox>();
 		HealthColumn->AddChildToVerticalBox(HealthTitle);
-		HealthTitle->AddChildToHorizontalBox(Text(WidgetTree, TEXT("VesselTitle"), TEXT("VESSEL"), 14))
+		HealthTitle->AddChildToHorizontalBox(Text(WidgetTree, TEXT("VesselTitle"), TEXT("Vessel Health"), 14))
 			->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		HealthLabel = Text(WidgetTree, TEXT("HealthLabel"), TEXT("-- / --"), 16);
 		HealthTitle->AddChildToHorizontalBox(HealthLabel);
@@ -267,53 +213,32 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 		BossBanner->SetRenderOpacity(0.0f);
 		At(Root, BossBanner, FVector2D(0.5f, 0.3f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
 
-		UBorder* Powers = Framed(WidgetTree, TEXT("AberrationsPanel"), TEXT("T_HUD_Panel"), PanelSlice, FMargin(16, 20));
-		UVerticalBox* PowerColumn = WidgetTree->ConstructWidget<UVerticalBox>();
-		Powers->SetContent(PowerColumn);
-		for (int32 Index = 0; Index < NumPowers; ++Index)
+		// one icon per power, the rest of what there is to know is on the skills screen
+		UVerticalBox* Powers = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("SkillIcons"));
+		At(Root, Powers, FVector2D(1, 0), FVector2D(1, 0), FVector2D(-30, 30));
+		UHorizontalBox* Icons = WidgetTree->ConstructWidget<UHorizontalBox>();
+		Powers->AddChildToVerticalBox(Icons);
+		for (int32 Index = 0; Index < DevourSkills::Num; ++Index)
 		{
-			UBorder* Card = Panel(WidgetTree, *FString::Printf(TEXT("AberrationCard%d"), Index),
-				FLinearColor(0.012f, 0.01f, 0.008f, 0.92f), FMargin(13, 12));
-			AberrationCardArt[Index] = INDEX_NONE;
-			AberrationCards.Add(Card);
-			PowerColumn->AddChildToVerticalBox(Card)->SetPadding(FMargin(0, 0, 0, Index + 1 < NumPowers ? 8 : 0));
+			UBorder* Card = Panel(WidgetTree, *FString::Printf(TEXT("AberrationCard%d"), Index), PanelColor, FMargin(8));
+			Icons->AddChildToHorizontalBox(Card)->SetPadding(FMargin(6, 0, 0, 0));
 			UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
 			Card->SetContent(Column);
-			UHorizontalBox* Header = WidgetTree->ConstructWidget<UHorizontalBox>();
-			Column->AddChildToVerticalBox(Header)->SetPadding(FMargin(0, 0, 0, 6));
-			const FSigil Art = Sigil(WidgetTree, TEXT("Aberration"), Index, 48);
+			const DevourSkills::FSigil Art = DevourSkills::Sigil(WidgetTree, TEXT("Aberration"), Index, 56);
 			AberrationArt.Add(Art.Art);
 			AberrationLockedArt.Add(Art.LockedArt);
 			AberrationShades.Add(Art.Shade);
-			Header->AddChildToHorizontalBox(Sized(WidgetTree, Art.Stack, 48, 48))->SetPadding(FMargin(0, 0, 10, 0));
-			UVerticalBox* Titles = WidgetTree->ConstructWidget<UVerticalBox>();
-			UHorizontalBoxSlot* TitlesSlot = Header->AddChildToHorizontalBox(Titles);
-			TitlesSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			TitlesSlot->SetVerticalAlignment(VAlign_Center);
-			UTextBlock* Name = Text(WidgetTree, *FString::Printf(TEXT("AberrationName%d"), Index), PowerNames[Index], 19, PowerColors[Index]);
-			AberrationNames.Add(Name);
-			Titles->AddChildToVerticalBox(Name);
-			UTextBlock* Description = Text(WidgetTree, NAME_None, PowerDescriptions[Index], 11, MutedColor);
-			Description->SetAutoWrapText(true);
-			Titles->AddChildToVerticalBox(Description)->SetPadding(FMargin(0, 2, 0, 0));
-			UHorizontalBox* Pips = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), *FString::Printf(TEXT("PowerRank%d"), Index));
-			RankRows.Add(Pips);
-			Column->AddChildToVerticalBox(Pips)->SetPadding(FMargin(0, 0, 0, 5));
-			UTextBlock* StateLabel = Text(WidgetTree, *FString::Printf(TEXT("AberrationState%d"), Index), TEXT("Devour matching elite"), 11, MutedColor);
-			AberrationStates.Add(StateLabel);
-			Column->AddChildToVerticalBox(StateLabel)->SetPadding(FMargin(0, 7, 0, 4));
-			UProgressBar* Cooldown = Meter(WidgetTree, *FString::Printf(TEXT("CooldownProgress%d"), Index), PowerColors[Index]);
-			CooldownBars.Add(Cooldown);
-			Column->AddChildToVerticalBox(Sized(WidgetTree, Cooldown, 0, 4));
+			Column->AddChildToVerticalBox(Sized(WidgetTree, Art.Stack, 56, 56));
+			UBorder* Mark = Panel(WidgetTree, *FString::Printf(TEXT("AberrationMark%d"), Index), ActiveColor, FMargin(0));
+			AberrationMarks.Add(Mark);
+			Column->AddChildToVerticalBox(Sized(WidgetTree, Mark, 0, 3))->SetPadding(FMargin(4, 5, 4, 0));
 		}
-		UScaleBox* PowerScale = WidgetTree->ConstructWidget<UScaleBox>();
-		PowerScale->SetStretch(EStretch::ScaleToFit);
-		PowerScale->SetStretchDirection(EStretchDirection::DownOnly);
-		CastChecked<UScaleBoxSlot>(PowerScale->SetContent(Sized(WidgetTree, Powers, 286, 0)))->SetHorizontalAlignment(HAlign_Right);
-		UCanvasPanelSlot* PowerSlot = Root->AddChildToCanvas(PowerScale);
-		PowerSlot->SetAnchors(FAnchors(1, 0, 1, 1));
-		PowerSlot->SetAlignment(FVector2D(1, 0));
-		PowerSlot->SetOffsets(FMargin(-30, 110, 286, 120));
+		UTextBlock* SkillsHint = Text(WidgetTree, TEXT("SkillsHint"), TEXT("[TAB] Skills"), 12, MutedColor);
+		SkillsHint->SetShadowOffset(FVector2D(1, 1));
+		SkillsHint->SetShadowColorAndOpacity(FLinearColor::Black);
+		UVerticalBoxSlot* HintSlot = Powers->AddChildToVerticalBox(SkillsHint);
+		HintSlot->SetPadding(FMargin(0, 6, 2, 0));
+		HintSlot->SetHorizontalAlignment(HAlign_Right);
 
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("FormRow"));
 		At(Root, Row, FVector2D(.5f, 1), FVector2D(.5f, 1), FVector2D(0, -28));
@@ -366,6 +291,12 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			Row->AddChildToHorizontalBox(Sized(WidgetTree, Stack, 128, 136))->SetPadding(FMargin(3, 0));
 		}
 
+		// sits just clear of the raised active card
+		PassiveLabel = Text(WidgetTree, TEXT("PassiveLabel"), TEXT(""), 14);
+		PassiveLabel->SetShadowOffset(FVector2D(2, 2));
+		PassiveLabel->SetShadowColorAndOpacity(FLinearColor::Black);
+		At(Root, PassiveLabel, FVector2D(.5f, 1), FVector2D(.5f, 1), FVector2D(0, -180));
+
 		DevourPrompt = Text(WidgetTree, TEXT("DevourPrompt"), TEXT(""), 22, FLinearColor(1, .4f, .25f));
 		DevourPrompt->SetVisibility(ESlateVisibility::Collapsed);
 		At(Root, DevourPrompt, FVector2D(.5f, .62f), FVector2D(.5f, .5f), FVector2D::ZeroVector);
@@ -403,7 +334,6 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 	}
 	Refresh();
 	RefreshHealth();
-	RefreshProgression();
 	RefreshAberration();
 	return Super::RebuildWidget();
 }
@@ -432,7 +362,6 @@ void UDevourFormHUD::InitForProgression(UDevourProgressionComponent* InProgressi
 	{
 		Progression->OnRankUp.AddUniqueDynamic(this, &UDevourFormHUD::HandleRankUp);
 	}
-	RefreshProgression();
 }
 
 void UDevourFormHUD::InitForDevour(ADevourCharacter* InCharacter)
@@ -448,7 +377,6 @@ void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	RefreshAberration();
 	RefreshWave();
 	RefreshBoss(InDeltaTime);
-	RefreshProgression();
 	RefreshDevour(InDeltaTime);
 	RefreshRankBanner(InDeltaTime);
 	RefreshFormCooldown(InDeltaTime);
@@ -621,7 +549,7 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 		if (Boss)
 		{
 			// tracked while alive and now dead: that was the kill
-			ShowBossBanner(NSLOCTEXT("DevourHUD", "BossFalls", "THE DEVOURER FALLS"), FLinearColor(1.0f, 0.85f, 0.3f));
+			ShowBossBanner(NSLOCTEXT("DevourHUD", "BossFalls", "MALAKOR FALLS..."), FLinearColor(1.0f, 0.85f, 0.3f));
 			UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetBossFallsLine(), 6.0f);
 			SetBossMusic(false);
 		}
@@ -692,45 +620,6 @@ void UDevourFormHUD::RefreshHealth()
 	}
 }
 
-void UDevourFormHUD::RefreshProgression()
-{
-	for (int32 Index = 0; Index < RankRows.Num(); ++Index)
-	{
-		const int32 MaxRank = Progression ? FMath::Max(0, Progression->GetMaxRank()) : 3;
-		const int32 Rank = Progression ? Progression->GetRank(PowerForms[Index]) : 0;
-		UHorizontalBox* Row = RankRows[Index];
-		if (Row->GetChildrenCount() != MaxRank)
-		{
-			Row->ClearChildren();
-			for (int32 Pip = 0; Pip < MaxRank; ++Pip)
-			{
-				UBorder* Mark = Panel(WidgetTree, NAME_None, MutedColor, FMargin(0));
-				const bool bArt = DevourUI::Texture(TEXT("Hud/T_HUD_Pip_Empty")) != nullptr;
-				Row->AddChildToHorizontalBox(Sized(WidgetTree, Mark, bArt ? 22 : 24, bArt ? 22 : 9))->SetPadding(FMargin(0, 0, 5, 0));
-			}
-		}
-		for (int32 Pip = 0; Pip < MaxRank; ++Pip)
-		{
-			USizeBox* Box = CastChecked<USizeBox>(Row->GetChildAt(Pip));
-			UBorder* Mark = CastChecked<UBorder>(Box->GetChildAt(0));
-			const bool bFull = Pip < Rank;
-			if (UTexture2D* Art = DevourUI::Texture(bFull ? TEXT("Hud/T_HUD_Pip_Full") : TEXT("Hud/T_HUD_Pip_Empty")))
-			{
-				if (Mark->Background.GetResourceObject() != Art)
-				{
-					Mark->SetBrushFromTexture(Art);
-				}
-				Mark->SetBrushColor(bFull ? FLinearColor::White : FLinearColor(0.8f, 0.8f, 0.8f));
-			}
-			else
-			{
-				Mark->SetBrushColor(bFull ? PowerColors[Index] : FLinearColor(.15f, .13f, .11f));
-			}
-		}
-		Row->SetToolTipText(FText::FromString(FString::Printf(TEXT("Power rank %d of %d. Devour this family's elites to grow its Aberration."), Rank, MaxRank)));
-	}
-}
-
 void UDevourFormHUD::RefreshWave()
 {
 	if (!WaveLabel) return;
@@ -766,49 +655,13 @@ void UDevourFormHUD::RefreshWave()
 
 void UDevourFormHUD::RefreshAberration()
 {
-	for (int32 Index = 0; Index < AberrationNames.Num(); ++Index)
+	for (int32 Index = 0; Index < AberrationArt.Num(); ++Index)
 	{
-		const EDevourAberration Power = UDevourProgressionComponent::AberrationForClass(PowerForms[Index]);
-		const FDevourAberrationData* Data = Aberrations ? Aberrations->Aberrations.Find(Power) : nullptr;
-		const bool bEquipped = Aberrations && Aberrations->GetEquipped() == Power;
-		const bool bUnlocked = Aberrations && Aberrations->IsAberrationUnlocked(Power);
-		const bool bActive = Aberrations && Aberrations->GetActiveAberration() == Power;
-		const bool bChanneling = Aberrations && Power == EDevourAberration::Quake && Aberrations->IsChanneling();
-		const float Remaining = Aberrations ? Aberrations->GetCooldownRemaining(Power) : 0.0f;
-		CooldownPeaks[Index] = Remaining > 0 ? FMath::Max(CooldownPeaks[Index], Remaining) : 0.0f;
-		FString Status = bUnlocked ? FString(TEXT("Learned")) : TEXT("LOCKED - Devour matching elite");
-		if (bChanneling) Status = TEXT("CHANNELING");
-		else if (bActive) Status = TEXT("ACTIVE");
-		else if (Remaining > 0) Status = FString::Printf(TEXT("%sRecovering  %.1fs"), bEquipped ? TEXT("[RMB] ") : TEXT(""), Remaining);
-		else if (bEquipped && Aberrations->IsAberrationActive()) Status = TEXT("Another power is active");
-		else if (bEquipped) Status = TEXT("[RMB] READY");
-		AberrationNames[Index]->SetText(FText::Format(NSLOCTEXT("DevourHUD", "PowerSelectName", "{0}{1}"), FText::GetEmpty(), Data ? Data->DisplayName : FText::FromString(PowerNames[Index])));
-		AberrationNames[Index]->SetColorAndOpacity(FSlateColor(bUnlocked ? PowerColors[Index] : MutedColor));
-		AberrationStates[Index]->SetText(FText::FromString(Status));
-		AberrationStates[Index]->SetColorAndOpacity(FSlateColor(bActive || bChanneling || bEquipped ? PowerColors[Index] : MutedColor));
-		AberrationArt[Index]->SetVisibility(bUnlocked ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
-		AberrationLockedArt[Index]->SetVisibility(bUnlocked ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-		AberrationShades[Index]->SetPercent(bUnlocked && Remaining > 0 ? Remaining / FMath::Max(CooldownPeaks[Index], .01f) : 0.0f);
-		// 0 locked and chained, 1 learned, 2 equipped or running
-		const int32 CardArt = !bUnlocked ? 0 : (bEquipped || bActive || bChanneling ? 2 : 1);
-		if (CardArt != AberrationCardArt[Index])
-		{
-			AberrationCardArt[Index] = CardArt;
-			// the chained frame sits further inside its texture, so its contents move in with it
-			AberrationCards[Index]->SetPadding(CardArt == 0 ? FMargin(16, 18, 16, 16) : FMargin(13, 12));
-			const TCHAR* Names[] = { TEXT("T_HUD_AbilityCard_Locked"), TEXT("T_HUD_AbilityCard_Normal"), TEXT("T_HUD_AbilityCard_Equipped") };
-			const FSlateBrush Brush = DevourUI::BoxBrush(Names[CardArt], CardArt == 0 ? ChainSlice : CardSlice);
-			if (Brush.DrawAs == ESlateBrushDrawType::Box)
-			{
-				AberrationCards[Index]->SetBrush(Brush);
-				AberrationCards[Index]->SetBrushColor(FLinearColor::White);
-			}
-			else
-			{
-				AberrationCards[Index]->SetBrushColor(CardArt == 2 ? FLinearColor(.06f, .045f, .025f, .98f) : FLinearColor(.012f, .01f, .008f, .92f));
-			}
-		}
-		CooldownBars[Index]->SetPercent(Remaining > 0 ? 1.0f - Remaining / FMath::Max(CooldownPeaks[Index], .01f) : (bEquipped ? 1.0f : 0.0f));
+		const DevourSkills::FState State = DevourSkills::Read(Aberrations, Index);
+		CooldownPeaks[Index] = State.Remaining > 0 ? FMath::Max(CooldownPeaks[Index], State.Remaining) : 0.0f;
+		const DevourSkills::FSigil Art{ nullptr, AberrationArt[Index], AberrationLockedArt[Index], AberrationShades[Index] };
+		DevourSkills::ShowSigil(Art, State, State.Remaining / FMath::Max(CooldownPeaks[Index], .01f));
+		AberrationMarks[Index]->SetVisibility(State.bEquipped || State.bActive || State.bChanneling ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
 	}
 }
 
@@ -862,6 +715,12 @@ void UDevourFormHUD::Refresh()
 
 		Label->SetText(Name);
 		Label->SetColorAndOpacity(FSlateColor(bActive ? ActiveColor : MutedColor));
+	}
+	if (PassiveLabel)
+	{
+		// base has no card and no passive
+		const int32 Index = static_cast<int32>(Current) - 1;
+		PassiveLabel->SetText(Index >= 0 && Index < NumForms ? FText::FromString(PassiveDescriptions[Index]) : FText::GetEmpty());
 	}
 	RefreshFormCooldown(0.0f);
 }

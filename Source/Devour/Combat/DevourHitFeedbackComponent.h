@@ -45,6 +45,9 @@ private:
 
 	FTimerHandle FlashTimer;
 
+	// boss only, counts down to its next grunt
+	int32 HitsUntilGrunt = 1;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> RestingOverlay;
 };

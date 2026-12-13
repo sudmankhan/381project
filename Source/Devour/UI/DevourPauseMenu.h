@@ -44,6 +44,9 @@ private:
 	void OnQuitClicked() { QuitToMenu(); }
 
 	UFUNCTION()
+	void OnSoundBoardClicked();
+
+	UFUNCTION()
 	void PlayHover();
 
 	UFUNCTION()

@@ -1,5 +1,6 @@
 #include "DevourAudio.h"
 #include "DevourSoundSubsystem.h"
+#include "DevourSoundMix.h"
 #include "Components/AudioComponent.h"
 #include "Core/DevourGameInstance.h"
 #include "Engine/World.h"
@@ -113,7 +114,47 @@ namespace
 	float RowVolume(const UObject* WorldContext, const FSoundRow& Row, float Multiplier)
 	{
 		// a little random loudness as well as pitch, so repeated hits don't sound stamped
-		return Row.Volume * Multiplier * FMath::FRandRange(0.9f, 1.0f) * DevourAudio::GetSfxVolume(WorldContext);
+		return Row.Volume * Multiplier * FMath::FRandRange(0.9f, 1.0f) * DevourAudio::GetSfxVolume(WorldContext) * UDevourSoundMix::GetTrim(Row.Name);
+	}
+
+	// the player's slider a row follows
+	float RowBus(const UObject* WorldContext, const FSoundRow& Row)
+	{
+		if (!Row.bMusic) return DevourAudio::GetSfxVolume(WorldContext);
+		const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+		const UDevourGameInstance* GI = World ? Cast<UDevourGameInstance>(World->GetGameInstance()) : nullptr;
+		return GI ? GI->MusicVolume : 0.7f;
+	}
+
+	// a loop is never started or set to exactly zero, so turning it back up on the board brings it back
+	float LoopVolume(float Base, const FSoundRow& Row)
+	{
+		return FMath::Max(Base * UDevourSoundMix::GetTrim(Row.Name), 0.001f);
+	}
+
+	// the heading an event sits under on the sound board
+	const TCHAR* GroupFor(ESound Sound)
+	{
+		if (Sound <= ESound::PlayerDeath) return TEXT("Player");
+		if (Sound <= ESound::FormSwitch) return TEXT("Aberrations and forms");
+		if (Sound <= ESound::DevourDenied) return TEXT("Devour");
+		if (Sound <= ESound::EnemyDeath) return TEXT("Enemies");
+		if (Sound <= ESound::BossDeath) return TEXT("Boss");
+		if (Sound <= ESound::ExitOpen) return TEXT("World");
+		if (Sound <= ESound::UiDeath) return TEXT("UI");
+		if (Sound <= ESound::ScreamRespawn) return TEXT("Screams");
+		return TEXT("Stingers and ambient layers");
+	}
+
+	// the volume for a sound that was assigned on a blueprint, trimmed under its own asset name
+	float DirectVolume(const UObject* WorldContext, const USoundBase* Sound, float Multiplier)
+	{
+		if (!Sound) return 0.0f;
+		if (UDevourSoundSubsystem* Table = GetTable(WorldContext))
+		{
+			Table->DirectSounds.Add(FSoftObjectPath(Sound));
+		}
+		return Multiplier * DevourAudio::GetSfxVolume(WorldContext) * UDevourSoundMix::GetTrim(Sound->GetFName());
 	}
 }
 
@@ -128,7 +169,7 @@ namespace DevourAudio
 
 	void PlaySfxAtLocation(const UObject* WorldContext, USoundBase* Sound, const FVector& Location, float VolumeMultiplier)
 	{
-		const float Volume = VolumeMultiplier * GetSfxVolume(WorldContext);
+		const float Volume = DirectVolume(WorldContext, Sound, VolumeMultiplier);
 		if (Sound && Volume > KINDA_SMALL_NUMBER)
 		{
 			UGameplayStatics::PlaySoundAtLocation(WorldContext, Sound, Location, Volume);
@@ -137,7 +178,7 @@ namespace DevourAudio
 
 	void PlaySfx2D(const UObject* WorldContext, USoundBase* Sound, float VolumeMultiplier)
 	{
-		const float Volume = VolumeMultiplier * GetSfxVolume(WorldContext);
+		const float Volume = DirectVolume(WorldContext, Sound, VolumeMultiplier);
 		if (Sound && Volume > KINDA_SMALL_NUMBER)
 		{
 			UGameplayStatics::PlaySound2D(WorldContext, Sound, Volume);
@@ -208,16 +249,15 @@ namespace DevourAudio
 		const FSoundRow& Row = RowFor(Sound);
 		if (!Asset) return;
 
-		const UDevourGameInstance* GI = Cast<UDevourGameInstance>(Owner->GetWorld()->GetGameInstance());
-		const float Bus = Row.bMusic ? (GI ? GI->MusicVolume : 0.7f) : GetSfxVolume(Owner);
-		const float Volume = Row.Volume * Bus;
+		const float Base = Row.Volume * RowBus(Owner, Row);
+		const float Volume = LoopVolume(Base, Row);
 		UAudioComponent* Component = Row.b2D
 			? UGameplayStatics::SpawnSound2D(Owner, Asset, Volume)
 			: UGameplayStatics::SpawnSoundAttached(Asset, Owner->GetRootComponent(), NAME_None, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true, Volume, 1.0f, 0.0f, Table->GetAttenuation(IsFar(Sound)));
 		if (!Component) return;
 		if (FadeInTime > 0.0f)
 		{
-			Component->FadeIn(FadeInTime, Volume);
+			Component->FadeIn(FadeInTime, Base); // untrimmed target, the trim is already in the component volume
 		}
 
 		Table->Loops.RemoveAll([](const UDevourSoundSubsystem::FLoop& L) { return !L.Owner.IsValid() || !L.Component.IsValid(); });
@@ -225,6 +265,7 @@ namespace DevourAudio
 		Entry.Owner = Owner;
 		Entry.Sound = Sound;
 		Entry.Component = Component;
+		Entry.BaseVolume = Base;
 	}
 
 	void StopLoop(const AActor* Owner, ESound Sound, float FadeOutTime)
@@ -266,6 +307,89 @@ namespace DevourAudio
 		if (LevelKey == TEXT("Lvl_Level3"))   { Out = ESound::ScreamL3; return true; }
 		return false;
 	}
+
+	TArray<FMixEntry> GetMixEntries(const UObject* WorldContext)
+	{
+		TArray<FMixEntry> Entries;
+		UDevourSoundSubsystem* Table = GetTable(WorldContext);
+		for (const FSoundRow& Row : Rows)
+		{
+			FMixEntry& Entry = Entries.AddDefaulted_GetRef();
+			Entry.Key = Row.Name;
+			Entry.Group = GroupFor(Row.Id);
+			Entry.Label = FString(Row.Name).RightChop(2).Replace(TEXT("_"), TEXT(" "));
+			Entry.Sound = Row.Id;
+			Entry.Variants = Table ? Table->GetVariants(Row.Id).Num() : 0;
+		}
+
+		// the mauler's voice is set on its blueprint. listed up front so it can be mixed before one has made a noise
+		TSet<FSoftObjectPath> Direct;
+		for (const TCHAR* Name : { TEXT("Grux_Effort_Attack"), TEXT("Grux_Effort_Block"), TEXT("Grux_Effort_Death"), TEXT("Grux_Status_Idle") })
+		{
+			const FString Package = FString(TEXT("/Game/ParagonGrux/Characters/Heroes/Grux/Sounds/SoundCues/")) + Name;
+			if (FPackageName::DoesPackageExist(Package))
+			{
+				Direct.Add(FSoftObjectPath(Package + TEXT(".") + Name));
+			}
+		}
+		if (Table)
+		{
+			Direct.Append(Table->DirectSounds);
+		}
+		for (const FSoftObjectPath& Path : Direct)
+		{
+			FMixEntry& Entry = Entries.AddDefaulted_GetRef();
+			Entry.Key = FName(*Path.GetAssetName());
+			Entry.Group = TEXT("Set on blueprints");
+			Entry.Label = Path.GetAssetName().Replace(TEXT("_"), TEXT(" "));
+			Entry.Asset = Path;
+			Entry.Variants = 1;
+		}
+		return Entries;
+	}
+
+	float GetPreviewVolume(const UObject* WorldContext, const FMixEntry& Entry)
+	{
+		const float Trim = UDevourSoundMix::GetTrim(Entry.Key);
+		if (Entry.Sound >= ESound::Count) return GetSfxVolume(WorldContext) * Trim;
+		const FSoundRow& Row = RowFor(Entry.Sound);
+		return Row.Volume * RowBus(WorldContext, Row) * Trim;
+	}
+
+	UAudioComponent* PlayPreview(const UObject* WorldContext, const FMixEntry& Entry, int32 Variant)
+	{
+		USoundBase* Asset = nullptr;
+		if (Entry.Sound >= ESound::Count)
+		{
+			Asset = Cast<USoundBase>(Entry.Asset.TryLoad());
+		}
+		else if (UDevourSoundSubsystem* Table = GetTable(WorldContext))
+		{
+			const TArray<USoundBase*> Variants = Table->GetVariants(Entry.Sound);
+			if (!Variants.IsEmpty()) Asset = Variants[Variant % Variants.Num()];
+		}
+		if (!Asset) return nullptr;
+		UAudioComponent* Component = UGameplayStatics::CreateSound2D(WorldContext, Asset, FMath::Max(GetPreviewVolume(WorldContext, Entry), 0.001f));
+		if (Component)
+		{
+			Component->bIsUISound = true;
+			Component->Play();
+		}
+		return Component;
+	}
+
+	void RefreshLoopVolumes(const UObject* WorldContext)
+	{
+		UDevourSoundSubsystem* Table = GetTable(WorldContext);
+		if (!Table) return;
+		for (const UDevourSoundSubsystem::FLoop& Loop : Table->Loops)
+		{
+			if (UAudioComponent* Component = Loop.Component.Get())
+			{
+				Component->SetVolumeMultiplier(LoopVolume(Loop.BaseVolume, RowFor(Loop.Sound)));
+			}
+		}
+	}
 }
 
 // ---- the subsystem ----
@@ -303,6 +427,21 @@ USoundBase* UDevourSoundSubsystem::Pick(DevourAudio::ESound Sound)
 		return nullptr;
 	}
 	return Set->Sounds[FMath::RandRange(0, Set->Sounds.Num() - 1)];
+}
+
+TArray<USoundBase*> UDevourSoundSubsystem::GetVariants(DevourAudio::ESound Sound)
+{
+	const int32 Index = static_cast<int32>(Sound);
+	if (!bLoaded[Index])
+	{
+		Load(Sound);
+	}
+	TArray<USoundBase*> Result;
+	if (const FDevourSoundVariants* Set = Loaded.Find(Index))
+	{
+		Result.Append(Set->Sounds);
+	}
+	return Result;
 }
 
 bool UDevourSoundSubsystem::PassesThrottle(DevourAudio::ESound Sound, float MinInterval)

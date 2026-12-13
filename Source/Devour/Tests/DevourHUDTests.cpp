@@ -1,6 +1,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "UI/DevourFormHUD.h"
+#include "UI/DevourTutorialCard.h"
+#include "UI/DevourPosePreview.h"
+#include "Components/Image.h"
+#include "Engine/Texture2D.h"
+#include "AssetCompilingManager.h"
 #include "DevourCharacter.h"
 #include "Combat/DevourProgressionComponent.h"
 #include "Combat/DevourHealthComponent.h"
@@ -61,7 +66,18 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	HUD->InitForProgression(Progression);
 	HUD->InitForAberrations(Powers);
 	auto Bar = [HUD](const TCHAR* Name) { return CastChecked<UProgressBar>(HUD->WidgetTree->FindWidget(Name)); };
-	auto Label = [HUD](const TCHAR* Name) { return CastChecked<UTextBlock>(HUD->WidgetTree->FindWidget(Name)); };
+	// the details live on the skills screen
+	UDevourTutorialCard* Skills = CreateWidget<UDevourTutorialCard>(Instance, UDevourTutorialCard::StaticClass());
+	Skills->SetupSkills(Player);
+	Skills->TakeWidget();
+	auto State = [Skills](int32 Index)
+	{
+		Skills->Select(Index);
+		return CastChecked<UTextBlock>(Skills->WidgetTree->FindWidget(TEXT("SkillState")))->GetText().ToString();
+	};
+	auto Icon = [HUD](const TCHAR* Kind, int32 Index) { return CastChecked<UImage>(HUD->WidgetTree->FindWidget(*FString::Printf(TEXT("Aberration%s%d"), Kind, Index))); };
+	auto Greyed = [&Icon](int32 Index) { return Icon(TEXT("LockedArt"), Index)->GetVisibility() != ESlateVisibility::Collapsed && Icon(TEXT("Art"), Index)->GetVisibility() == ESlateVisibility::Collapsed; };
+	TestTrue(TEXT("Unlearned powers have grey icons"), Greyed(0) && Greyed(1) && Greyed(2) && Greyed(3));
 	TestTrue(TEXT("Full health is full bar"), FMath::IsNearlyEqual(Bar(TEXT("HealthBar"))->GetPercent(), 1.0f));
 	UGameplayStatics::ApplyDamage(Player, Health->MaxHealth * 0.5f, nullptr, nullptr, nullptr);
 	HUD->InitForDevour(Player);
@@ -72,18 +88,18 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	Progression->RegisterKill();
 	TestEqual(TEXT("A kill alone gives no rank"), Progression->GetRank(EDevourForm::Executioner), 0);
 	TestTrue(TEXT("A devoured elite gives a rank"), Progression->RankUp(EDevourAberration::Cleave));
-	HUD->InitForProgression(Progression);
-	UHorizontalBox* Pips = CastChecked<UHorizontalBox>(HUD->WidgetTree->FindWidget(TEXT("PowerRank0")));
+	Skills->Select(0);
+	UHorizontalBox* Pips = CastChecked<UHorizontalBox>(Skills->WidgetTree->FindWidget(TEXT("SkillRank")));
 	TestEqual(TEXT("Three rank pips"), Pips->GetChildrenCount(), 3);
 	UBorder* First = CastChecked<UBorder>(CastChecked<USizeBox>(Pips->GetChildAt(0))->GetChildAt(0));
 	UBorder* Last = CastChecked<UBorder>(CastChecked<USizeBox>(Pips->GetChildAt(2))->GetChildAt(0));
 	TestTrue(TEXT("Earned rank pip differs from unearned pip"), First->GetBrushColor() != Last->GetBrushColor());
 	for (int32 Index = 0; Index < 2; ++Index) Progression->RankUp(EDevourAberration::Cleave);
-	HUD->InitForProgression(Progression);
+	Skills->Select(0);
 	TestEqual(TEXT("Three devours max the rank"), Progression->GetRank(EDevourForm::Executioner), 3);
 	TestFalse(TEXT("No rank past the maximum"), Progression->RankUp(EDevourAberration::Cleave));
 	TestTrue(TEXT("Maximum rank fills every pip"), First->GetBrushColor() == Last->GetBrushColor());
-	TestTrue(TEXT("Unequipped abilities do not claim ready"), Label(TEXT("AberrationState0"))->GetText().ToString().Contains(TEXT("Devour")));
+	TestTrue(TEXT("Unequipped abilities do not claim ready"), State(0).Contains(TEXT("Devour")));
 	Powers->Equip(EDevourAberration::Carapace);
 	TestTrue(TEXT("Locked powers cannot be equipped"), Powers->GetEquipped() == EDevourAberration::None);
 	TestFalse(TEXT("None is not an unlock reward"), Powers->UnlockAberration(EDevourAberration::None));
@@ -93,35 +109,42 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	Powers->UnlockAberration(EDevourAberration::Quake);
 	Powers->Equip(EDevourAberration::Carapace);
 	HUD->InitForAberrations(Powers);
-	TestTrue(TEXT("Equipped power is ready"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("READY")));
+	TestTrue(TEXT("Equipped power is ready"), State(3).Contains(TEXT("READY")));
+	TestTrue(TEXT("A learned, ready power has a colour icon"), !Greyed(3) && !Greyed(1));
+	TestTrue(TEXT("Only the equipped power is marked"), HUD->WidgetTree->FindWidget(TEXT("AberrationMark3"))->GetVisibility() != ESlateVisibility::Hidden && HUD->WidgetTree->FindWidget(TEXT("AberrationMark1"))->GetVisibility() == ESlateVisibility::Hidden);
 	// carapace is an instant wave now, so give it a short window here to exercise the HUD's active label
 	Powers->Aberrations.FindChecked(EDevourAberration::Carapace).Duration = 1.0f;
 	TestTrue(TEXT("Carapace activation succeeds"), Powers->TryActivate());
 	HUD->InitForAberrations(Powers);
-	TestEqual(TEXT("Active effect is shown"), Label(TEXT("AberrationState3"))->GetText().ToString(), FString(TEXT("ACTIVE")));
+	TestEqual(TEXT("Active effect is shown"), State(3), FString(TEXT("ACTIVE")));
+	TestTrue(TEXT("A cooling power greys out"), Greyed(3) && Bar(TEXT("AberrationShade3"))->GetPercent() > 0.9f);
 	// Equipping another power must not label it as the effect still running.
 	Powers->Equip(EDevourAberration::Feast);
 	HUD->InitForAberrations(Powers);
-	TestEqual(TEXT("Original effect remains active"), Label(TEXT("AberrationState3"))->GetText().ToString(), FString(TEXT("ACTIVE")));
-	TestFalse(TEXT("Newly equipped effect is not falsely active"), Label(TEXT("AberrationState1"))->GetText().ToString() == TEXT("ACTIVE"));
-	TestFalse(TEXT("An ongoing effect blocks ready status on another power"), Label(TEXT("AberrationState1"))->GetText().ToString().Contains(TEXT("READY")));
+	TestEqual(TEXT("Original effect remains active"), State(3), FString(TEXT("ACTIVE")));
+	TestFalse(TEXT("Newly equipped effect is not falsely active"), State(1) == TEXT("ACTIVE"));
+	TestFalse(TEXT("An ongoing effect blocks ready status on another power"), State(1).Contains(TEXT("[RMB] READY")));
 	const float RemainingBeforeSwitch = Powers->GetCooldownRemaining(EDevourAberration::Carapace);
 	Powers->Equip(EDevourAberration::Carapace);
 	TestTrue(TEXT("Switching back preserves the power cooldown"), FMath::IsNearlyEqual(RemainingBeforeSwitch, Powers->GetCooldownRemaining(EDevourAberration::Carapace)));
 	TestFalse(TEXT("Switching cannot bypass the cooldown"), Powers->TryActivate());
 	for (int32 Index = 0; Index < 15; ++Index) { ++GFrameCounter; World->Tick(LEVELTICK_All, .1f); }
 	HUD->InitForAberrations(Powers);
-	TestTrue(TEXT("Ended effect shows recovery"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("Recovering")));
-	TestTrue(TEXT("Cooldown has a visual fill"), Bar(TEXT("CooldownProgress3"))->GetPercent() > 0 && Bar(TEXT("CooldownProgress3"))->GetPercent() < 1);
+	TestTrue(TEXT("Ended effect shows recovery"), State(3).Contains(TEXT("Recovering")));
+	const float Recovered = CastChecked<UProgressBar>(Skills->WidgetTree->FindWidget(TEXT("SkillCooldown")))->GetPercent();
+	TestTrue(TEXT("Cooldown has a visual fill"), Recovered > 0 && Recovered < 1);
+	TestTrue(TEXT("Icon stays grey while recovering"), Greyed(3));
 	for (int32 Index = 0; Index < 80; ++Index) { ++GFrameCounter; World->Tick(LEVELTICK_All, .1f); }
 	Powers->Equip(EDevourAberration::Carapace);
 	HUD->InitForAberrations(Powers);
-	TestTrue(TEXT("Expired cooldown becomes ready"), Label(TEXT("AberrationState3"))->GetText().ToString().Contains(TEXT("READY")));
-	// a disabled wrapper would grey out the card art, so the cards are plain panels with nothing to click
+	TestTrue(TEXT("Expired cooldown becomes ready"), State(3).Contains(TEXT("READY")));
+	TestTrue(TEXT("Ready power gets its colour back"), !Greyed(3) && Bar(TEXT("AberrationShade3"))->GetPercent() == 0.0f);
+	// the hud has nothing to click, the skills screen is where you browse
 	TArray<UWidget*> Widgets;
 	HUD->WidgetTree->GetAllWidgets(Widgets);
-	TestFalse(TEXT("Power cards are read only"), Widgets.ContainsByPredicate([](const UWidget* Widget) { return Widget->IsA<UButton>(); }));
-	TestTrue(TEXT("Learned power is labeled"), Label(TEXT("AberrationState1"))->GetText().ToString() == TEXT("Learned"));
+	TestFalse(TEXT("HUD icons are read only"), Widgets.ContainsByPredicate([](const UWidget* Widget) { return Widget->IsA<UButton>(); }));
+	TestTrue(TEXT("Learned power is labeled"), State(1) == TEXT("Learned"));
+	TestEqual(TEXT("Selecting a power moves the screen to it"), Skills->GetSelected(), 1);
 	// Actual elite devouring adds the reward without removing previous powers.
 	ADevourEnemy* Elite = World->SpawnActor<ADevourEnemy>(FVector(3000, 0, 100), FRotator::ZeroRotator);
 	Elite->ConfigureWaveEnemy(EDevourEnemyTier::Elite, EDevourForm::Executioner, EDevourAberration::Cleave);
@@ -147,7 +170,7 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 	Powers->Equip(EDevourAberration::Quake);
 	TestTrue(TEXT("Quake activation succeeds"), Powers->TryActivate());
 	HUD->InitForAberrations(Powers);
-	TestEqual(TEXT("Quake displays its windup"), Label(TEXT("AberrationState2"))->GetText().ToString(), FString(TEXT("CHANNELING")));
+	TestEqual(TEXT("Quake displays its windup"), State(2), FString(TEXT("CHANNELING")));
 	Powers->Equip(EDevourAberration::Feast);
 	TestFalse(TEXT("Switching during Quake cannot overlap another activation"), Powers->TryActivate());
 	for (int32 Index = 0; Index < 25; ++Index) { ++GFrameCounter; World->Tick(LEVELTICK_All, .1f); }
@@ -170,6 +193,38 @@ bool FDevourHUDTest::RunTest(const FString& Parameters)
 			if (FImageUtils::ExportRenderTarget2DAsPNG(Target, PNG))
 				FFileHelper::SaveArrayToFile(PNG, *(Folder / FString::Printf(TEXT("CombatHUD_%dx%d.png"), (int32)Size.X, (int32)Size.Y)));
 		}
+		// the skills screen per power for layout, and the raw pose picture, since the widget renderer draws it far too dark
+		ADevourPosePreview* Poser = ADevourPosePreview::Spawn(Player);
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			Skills->Select(Index);
+			Skills->SetRenderOpacity(1.0f);
+			const TSharedRef<SWidget> Screen = Skills->TakeWidget();
+			// wrapped text only settles on the second pass
+			Renderer.DrawWidget(Screen, FVector2D(1920, 1080));
+			UTextureRenderTarget2D* Target = Renderer.DrawWidget(Screen, FVector2D(1920, 1080));
+			FBufferArchive PNG;
+			if (FImageUtils::ExportRenderTarget2DAsPNG(Target, PNG))
+				FFileHelper::SaveArrayToFile(PNG, *(Folder / FString::Printf(TEXT("Skills_%d.png"), Index)));
+
+			// a mesh only evaluates once a frame, in game every pick lands on its own
+			++GFrameCounter;
+			Poser->Pose(static_cast<EDevourForm>(Index + 1));
+			Poser->Capture();
+			// offscreen the materials may still be compiling, which shows as checkerboard
+			FAssetCompilingManager::Get().FinishAllCompilation();
+			if (UTexture2D* Picture = Poser->Capture())
+			{
+				FByteBulkData& Bulk = Picture->GetPlatformData()->Mips[0].BulkData;
+				const FColor* Pixels = static_cast<const FColor*>(Bulk.LockReadOnly());
+				TArray64<uint8> Out;
+				FImageUtils::PNGCompressImageArray(ADevourPosePreview::Width, ADevourPosePreview::Height,
+					TArrayView64<const FColor>(Pixels, ADevourPosePreview::Width * ADevourPosePreview::Height), Out);
+				Bulk.Unlock();
+				FFileHelper::SaveArrayToFile(Out, *(Folder / FString::Printf(TEXT("Pose_%d.png"), Index)));
+			}
+		}
+		Poser->Destroy();
 	}
 	UGameplayStatics::ApplyDamage(Player, 100000.0f, nullptr, nullptr, nullptr);
 	HUD->InitForDevour(Player);

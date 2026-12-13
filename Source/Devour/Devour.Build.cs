@@ -21,6 +21,7 @@ public class Devour : ModuleRules
 			"UMG",
 			"Slate",
 			"SlateCore",
+			"DeveloperSettings",
 			"IKRig",
 			"PerformanceCaptureCore",
 			"MediaAssets"

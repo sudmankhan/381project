@@ -84,7 +84,7 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss")
-	FText BossName = NSLOCTEXT("DevourBoss", "BossName", "The Devourer");
+	FText BossName = NSLOCTEXT("DevourBoss", "BossName", "Malakor");
 
 	/** actor scale on spawn, reach is set by the numbers below not the scale */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss", meta = (ClampMin = 0.5))

@@ -8,7 +8,6 @@
 class UTextBlock;
 class UProgressBar;
 class UBorder;
-class UHorizontalBox;
 class UImage;
 class UMaterialInstanceDynamic;
 class UOverlay;
@@ -56,6 +55,9 @@ private:
 	TArray<TObjectPtr<UTextBlock>> Labels;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> PassiveLabel;
+
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<UBorder>> FormCards;
 
 	void RefreshAberration();
@@ -88,22 +90,11 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UDevourAberrationComponent> Aberrations;
 
+	/** gold bar under the equipped or running power */
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UTextBlock>> AberrationNames;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UTextBlock>> AberrationStates;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UBorder>> AberrationCards;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UProgressBar>> CooldownBars;
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UHorizontalBox>> RankRows;
+	TArray<TObjectPtr<UBorder>> AberrationMarks;
 
 	float CooldownPeaks[4] = {};
-	/** which card frame each power shows, so the brush is only swapped on a change */
-	int32 AberrationCardArt[4] = {};
-
-	void RefreshProgression();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UDevourProgressionComponent> Progression;

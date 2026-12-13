@@ -430,7 +430,12 @@ void UDevourFormComponent::SpawnWeapon(const TArray<FDevourWeaponPart>& Parts)
 	{
 		Body = Player->GetVisualMesh();
 	}
-	if (!Body)
+	AttachWeaponParts(Owner, Body, Parts, WeaponComponents);
+}
+
+void UDevourFormComponent::AttachWeaponParts(AActor* Owner, USkeletalMeshComponent* Body, const TArray<FDevourWeaponPart>& Parts, TArray<TObjectPtr<UStaticMeshComponent>>& OutComponents)
+{
+	if (!Owner || !Body)
 	{
 		return;
 	}
@@ -466,6 +471,6 @@ void UDevourFormComponent::SpawnWeapon(const TArray<FDevourWeaponPart>& Parts)
 			Material->SetVectorParameterValue(TEXT("Color"), Part.Color);
 		}
 
-		WeaponComponents.Add(Comp);
+		OutComponents.Add(Comp);
 	}
 }

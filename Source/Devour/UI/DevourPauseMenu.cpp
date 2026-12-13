@@ -1,5 +1,6 @@
 #include "DevourPauseMenu.h"
 #include "DevourUIStyle.h"
+#include "DevourSoundBoard.h"
 #include "Components/ButtonSlot.h"
 #include "Components/SizeBox.h"
 #include "Audio/DevourAudio.h"
@@ -154,6 +155,9 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 			return Button;
 		};
 		AddButton(TEXT("Resume"))->OnClicked.AddDynamic(this, &UDevourPauseMenu::OnResumeClicked);
+#if !UE_BUILD_SHIPPING
+		AddButton(TEXT("Sound Board"))->OnClicked.AddDynamic(this, &UDevourPauseMenu::OnSoundBoardClicked);
+#endif
 		AddButton(TEXT("Quit to Main Menu"))->OnClicked.AddDynamic(this, &UDevourPauseMenu::OnQuitClicked);
 
 		UTextBlock* Hint = MakeLabel(WidgetTree, TEXT("Esc to resume"), 14, FLinearColor(0.52f, 0.50f, 0.46f));
@@ -162,6 +166,11 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		HintSlot->SetPadding(FMargin(0.0f, 18.0f, 0.0f, 0.0f));
 	}
 	return Super::RebuildWidget();
+}
+
+void UDevourPauseMenu::OnSoundBoardClicked()
+{
+	DevourSoundBoard::Toggle(GetWorld());
 }
 
 void UDevourPauseMenu::PlayHover()

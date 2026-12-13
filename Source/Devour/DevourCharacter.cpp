@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "DevourCharacter.h"
+#include "UI/DevourSoundBoard.h"
 #include "Core/DevourLore.h"
 #include "Audio/DevourAudio.h"
 #include "UI/DevourLoreCard.h"
@@ -566,6 +567,11 @@ void ADevourCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		// raw keys so the menu works without another input asset being set up
 		PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ADevourCharacter::TogglePauseMenu);
 		PlayerInputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &ADevourCharacter::TogglePauseMenu);
+		PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ADevourCharacter::OpenSkills);
+		PlayerInputComponent->BindKey(EKeys::Gamepad_Special_Left, IE_Pressed, this, &ADevourCharacter::OpenSkills);
+#if !UE_BUILD_SHIPPING
+		PlayerInputComponent->BindKey(EKeys::F7, IE_Pressed, this, &ADevourCharacter::ToggleSoundBoard);
+#endif
 
 		EnhancedInputComponent->BindAction(DebugRangeAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleAttackRange);
 		EnhancedInputComponent->BindAction(DebugStatsAction, ETriggerEvent::Started, this, &ADevourCharacter::ToggleStats);
@@ -1143,6 +1149,16 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 	}
 
 	OnPlayerDied(Killer);
+}
+
+void ADevourCharacter::OpenSkills()
+{
+	UDevourTutorialCard::ShowSkills(this);
+}
+
+void ADevourCharacter::ToggleSoundBoard()
+{
+	DevourSoundBoard::Toggle(GetWorld());
 }
 
 void ADevourCharacter::TogglePauseMenu()

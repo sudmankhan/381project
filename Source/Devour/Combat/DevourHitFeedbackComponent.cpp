@@ -58,9 +58,11 @@ void UDevourHitFeedbackComponent::HandleHealthChanged(UDevourHealthComponent* He
 		DevourAudio::PlayFrom(Owner, bKilled ? DevourAudio::ESound::EnemyDeath : DevourAudio::ESound::EnemyHurt);
 		break;
 	case DevourAudio::EKind::Boss:
-		if (!bKilled)
+		// it takes a lot of hits, a grunt on each one wears thin. random gap so it doesn't sound like a metronome
+		if (!bKilled && --HitsUntilGrunt <= 0)
 		{
 			DevourAudio::PlayFrom(Owner, DevourAudio::ESound::BossHurt);
+			HitsUntilGrunt = FMath::RandRange(3, 6);
 		}
 		break;
 	default:

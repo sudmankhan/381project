@@ -11,3 +11,7 @@ Build/
 *.sdf
 *.VC.db
 *.VC.opendb
+
+# local secrets, e.g. the elevenlabs key
+.env
+.env.*

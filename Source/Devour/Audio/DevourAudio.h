@@ -1,9 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/SoftObjectPath.h"
 
 class USoundBase;
 class AActor;
+class UAudioComponent;
 
 // every sound effect goes through here so the effects slider in the pause menu applies to all of them
 namespace DevourAudio
@@ -59,4 +61,29 @@ namespace DevourAudio
 
 	/** the sound table row for the level a scream belongs to: tutorial, level 2, level 3. none for any other level */
 	bool GetLevelScream(const FString& LevelKey, ESound& Out);
+
+	// ---- the sound board ----
+
+	/** one volume control: a sound table event, or a sound assigned directly on a blueprint */
+	struct FMixEntry
+	{
+		FName Key;                      // what its trim is saved under in UDevourSoundMix: the asset name without _01
+		FString Group;
+		FString Label;
+		ESound Sound = ESound::Count;   // Count for a blueprint sound
+		FSoftObjectPath Asset;          // only for a blueprint sound
+		int32 Variants = 0;             // 0 when nothing is imported
+	};
+
+	/** every sound effect, in board order: the sound table, then the blueprint sounds */
+	TArray<FMixEntry> GetMixEntries(const UObject* WorldContext);
+
+	/** the volume an entry previews at right now, with its trim and the player's slider */
+	float GetPreviewVolume(const UObject* WorldContext, const FMixEntry& Entry);
+
+	/** plays an entry flat, even while paused. Variant wraps around. null when there is nothing to play */
+	UAudioComponent* PlayPreview(const UObject* WorldContext, const FMixEntry& Entry, int32 Variant);
+
+	/** pushes changed trims to loops that are already playing */
+	void RefreshLoopVolumes(const UObject* WorldContext);
 }

@@ -29,6 +29,12 @@ public:
 	/** a random variation of the event, loading the assets the first time. null when nothing is imported for it */
 	USoundBase* Pick(DevourAudio::ESound Sound);
 
+	/** every imported variation of the event */
+	TArray<USoundBase*> GetVariants(DevourAudio::ESound Sound);
+
+	/** sounds assigned on blueprints that have played this session, so the sound board can list them */
+	TSet<FSoftObjectPath> DirectSounds;
+
 	/** distance falloff for placed sounds. the far one is for the boss and other things that should carry across the level */
 	USoundAttenuation* GetAttenuation(bool bFar) const { return bFar ? FarAttenuation : NearAttenuation; }
 
@@ -40,6 +46,7 @@ public:
 		TWeakObjectPtr<const AActor> Owner;
 		DevourAudio::ESound Sound = DevourAudio::ESound::Count;
 		TWeakObjectPtr<UAudioComponent> Component;
+		float BaseVolume = 1.0f;   // before the sound board trim
 	};
 	TArray<FLoop> Loops;
 

@@ -162,6 +162,12 @@ protected:
 	/** esc or the gamepad menu button. opens or closes the pause menu */
 	void TogglePauseMenu();
 
+	/** tab or the gamepad view button. closing is handled by the screen, which has the input by then */
+	void OpenSkills();
+
+	/** F7, not in shipping builds */
+	void ToggleSoundBoard();
+
 public:
 	class ADevourLevelExit* FindLevelExit() const;
 
@@ -385,6 +391,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Appearance")
 	USkeletalMeshComponent* GetVisualMesh() const;
+
+	UIKRetargeter* GetKnightRetargetAsset() const { return KnightRetargetAsset; }
 
 	/** Constructor */
 	ADevourCharacter(const FObjectInitializer& ObjectInitializer);

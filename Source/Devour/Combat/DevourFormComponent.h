@@ -232,6 +232,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Forms")
 	FDevourFormChanged OnFormUnlocked;
 
+	/** sticks a weapon's parts onto a body's bones. the skills preview dresses its stand-in with this too */
+	static void AttachWeaponParts(AActor* Owner, USkeletalMeshComponent* Body, const TArray<FDevourWeaponPart>& Parts, TArray<TObjectPtr<UStaticMeshComponent>>& OutComponents);
+
 protected:
 
 	virtual void BeginPlay() override;

@@ -9,6 +9,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/PointLightComponent.h"
@@ -73,6 +74,14 @@ namespace
 			Capture->CaptureScene();
 			UKismetRenderingLibrary::ExportRenderTarget(World,Target,Directory,FString(Name)+TEXT(".png"));
 		};
+		if (FParse::Param(FCommandLine::Get(),TEXT("EnemyJabsPreview")))
+		{
+			Snapshot(TEXT("Jab_Guard"),TEXT("/Game/Devour/Enemies/Bulwark/Animations/Bulwark_Jab_Mid.Bulwark_Jab_Mid"),0.f);
+			Snapshot(TEXT("Jab_Mid_Strike"),TEXT("/Game/Devour/Enemies/Bulwark/Animations/Bulwark_Jab_Mid.Bulwark_Jab_Mid"),.7f);
+			Snapshot(TEXT("Jab_Low_Strike"),TEXT("/Game/Devour/Enemies/Bulwark/Animations/Bulwark_Jab_Low.Bulwark_Jab_Low"),.7f);
+			Snapshot(TEXT("Jab_Recovered"),TEXT("/Game/Devour/Enemies/Bulwark/Animations/Bulwark_Jab_Mid.Bulwark_Jab_Mid"),1.5f);
+			return;
+		}
 		if (FParse::Param(FCommandLine::Get(),TEXT("HumanMPolearmPreview")))
 		{
 			Snapshot(TEXT("HumanM_Polearm_Start"),TEXT("/Game/Devour/Enemies/Bulwark/Animations/Bulwark_HumanM_AttackPolearm01.Bulwark_HumanM_AttackPolearm01"),0.f);
@@ -106,7 +115,9 @@ bool FDevourBulwarkEnemyTest::RunTest(const FString& Parameters)
 	ADevourEnemy* Enemy = World->SpawnActor<ADevourEnemy>(EnemyClass,FVector(0,0,300),FRotator::ZeroRotator);
 	if (TestNotNull(TEXT("Bulwark spawns"),Enemy))
 	{
+		Enemy->GetCharacterMovement()->DisableMovement();
 		USkeletalMeshComponent* Mesh = Enemy->GetMesh();
+		Mesh->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 		if (FParse::Param(FCommandLine::Get(),TEXT("BulwarkPosePreview")))
 		{
 			RenderBulwarkPosture(World,Enemy);
@@ -149,13 +160,31 @@ bool FDevourBulwarkEnemyTest::RunTest(const FString& Parameters)
 			UAnimationAsset* Idle=Anim->GetCurrentAsset();
 			TestNotNull(TEXT("Configured idle plays"),Idle);
 			TestTrue(TEXT("Enemy starts its spear attack"),Enemy->GetMelee()->TryAttackWith(Enemy->BuildAutoAttack()));
-			TestEqual(TEXT("HumanM polearm attack replaces the old thrust"),Anim->GetCurrentAsset()->GetName(),FString(TEXT("Bulwark_HumanM_AttackPolearm01")));
+			const FString Picked=Anim->GetCurrentAsset()->GetName();
+			TestTrue(TEXT("A simple mid or low jab replaces the polearm attack"),Picked==TEXT("Bulwark_Jab_Mid") || Picked==TEXT("Bulwark_Jab_Low"));
 			for (int32 Frame=0;Frame<190;++Frame)
 			{
 				++GFrameCounter;
 				World->Tick(LEVELTICK_All,.01f);
 			}
 			TestEqual(TEXT("Attack recovers to idle"),Anim->GetCurrentAsset(),Idle);
+			auto* Driver=Enemy->FindComponentByClass<UDevourEnemyAnimComponent>();
+			for(const TCHAR* Path : {
+				TEXT("/Game/Devour/Enemies/Bulwark/Animations/Bulwark_Jab_Mid.Bulwark_Jab_Mid"),
+				TEXT("/Game/Devour/Enemies/Bulwark/Animations/Bulwark_Jab_Low.Bulwark_Jab_Low")})
+			{
+				auto* Jab=LoadObject<UAnimSequence>(nullptr,Path);
+				if(!TestNotNull(TEXT("Enemy jab loads"),Jab) || !TestNotNull(TEXT("Enemy animation driver exists"),Driver))continue;
+				const FVector GuardHand=Mesh->GetBoneLocation(TEXT("Hand_R_47"));
+				Driver->PlayClip(Jab,1.5f);
+				TestTrue(TEXT("Each replacement jab plays on the enemy"),Anim->GetCurrentAsset()==Jab);
+				for(int32 Frame=0;Frame<70;++Frame){++GFrameCounter;World->Tick(LEVELTICK_All,.01f);}
+				const float Travel=(Mesh->GetBoneLocation(TEXT("Hand_R_47"))-GuardHand).Size();
+				AddInfo(FString::Printf(TEXT("%s moves spear hand %.1f cm at impact"),*Jab->GetName(),Travel));
+				TestTrue(TEXT("Jab extends the spear at damage time"),Travel>15.f);
+				for(int32 Frame=0;Frame<90;++Frame){++GFrameCounter;World->Tick(LEVELTICK_All,.01f);}
+				TestTrue(TEXT("Each jab returns to existing idle"),Anim->GetCurrentAsset()==Idle);
+			}
 		}
 		UGameplayStatics::ApplyDamage(Enemy,Enemy->GetHealth()->MaxHealth*2.f,nullptr,nullptr,nullptr);
 		TestTrue(TEXT("Bulwark can ragdoll on death"),Mesh->IsSimulatingPhysics());

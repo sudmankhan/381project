@@ -29,7 +29,7 @@ namespace
 		case EDevourForm::Executioner: return { 0, 0.12f, -25.0f };
 		case EDevourForm::Beast:       return { 0, 0.0f, -90.0f };
 		case EDevourForm::Mauler:      return { 0, 0.3f, -35.0f };
-		case EDevourForm::Bulwark:     return { 0, 0.6f, -110.0f };
+		case EDevourForm::Bulwark:     return { 0, 0.6f, -48.0f };
 		default:                       return { 0, 0.0f, 0.0f };
 		}
 	}
@@ -145,6 +145,8 @@ void ADevourPosePreview::Setup(ADevourCharacter* InPlayer)
 		Retarget->SetControlledMesh(Body);
 		Retarget->SetRetargetAsset(Retargeter);
 		Retarget->InitiateAnimation();
+		// only ever run by hand, a tick would take the body back from a swing it plays itself
+		Retarget->SetComponentTickEnabled(false);
 	}
 	Body->bForceMipStreaming = true;
 
@@ -178,10 +180,22 @@ void ADevourPosePreview::Pose(EDevourForm Form)
 	const FPoseShot Shot = ShotFor(Form);
 	// mannequin art faces +Y already, so no turn means looking at the camera
 	Source->SetRelativeRotation(FRotator(0.0f, Shot.Turn, 0.0f));
-	if (UAnimSequence* Sequence = SwingFor(*Forms, Form, Shot.Swing))
+	UAnimSequence* Sequence = SwingFor(*Forms, Form, Shot.Swing);
+	// some swings are authored on the knight itself, the rest on the mannequin and retargeted
+	const bool bNative = Sequence && Body != Source && Sequence->GetSkeleton() == Body->GetSkeletalMeshAsset()->GetSkeleton();
+	USkeletalMeshComponent* Animated = bNative ? Body.Get() : Source.Get();
+	if (bNative)
 	{
-		Source->SetAnimation(Sequence);
-		Source->SetPosition(Sequence->GetPlayLength() * Shot.Fraction, false);
+		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	}
+	else if (Retarget && Body->GetAnimationMode() == EAnimationMode::AnimationSingleNode)
+	{
+		Retarget->InitiateAnimation();
+	}
+	if (Sequence)
+	{
+		Animated->SetAnimation(Sequence);
+		Animated->SetPosition(Sequence->GetPlayLength() * Shot.Fraction, false);
 	}
 
 	ClearWeapon();
@@ -207,11 +221,11 @@ UTexture2D* ADevourPosePreview::Capture()
 	}
 
 	// a swing can carry the body away from the root, so aim at where the hips ended up
-	const FName Hips = Source->GetBoneIndex(TEXT("pelvis")) != INDEX_NONE ? FName(TEXT("pelvis")) : FName(TEXT("Hips"));
+	const FName Hips = Body->GetBoneIndex(TEXT("pelvis")) != INDEX_NONE ? FName(TEXT("pelvis")) : FName(TEXT("Hips"));
 	const FVector Here = GetActorLocation();
-	const FVector HipsAt = Source->GetSocketLocation(Hips);
+	const FVector HipsAt = Body->GetSocketLocation(Hips);
 	const FVector Aim(HipsAt.X, HipsAt.Y, Here.Z + 100.0f);
-	const FVector Eye = Aim + FVector(0.0f, 430.0f, 20.0f);
+	const FVector Eye = Aim + FVector(0.0f, 500.0f, 20.0f);
 	Camera->SetWorldLocationAndRotation(Eye, (Aim - Eye).Rotation());
 
 	Camera->ClearShowOnlyComponents();

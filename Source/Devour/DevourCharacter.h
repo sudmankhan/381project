@@ -393,6 +393,8 @@ public:
 	USkeletalMeshComponent* GetVisualMesh() const;
 
 	UIKRetargeter* GetKnightRetargetAsset() const { return KnightRetargetAsset; }
+	virtual float PlayAnimMontage(UAnimMontage* AnimMontage, float InPlayRate = 1.f, FName StartSectionName = NAME_None) override;
+	virtual void StopAnimMontage(UAnimMontage* AnimMontage = nullptr) override;
 
 	/** Constructor */
 	ADevourCharacter(const FObjectInitializer& ObjectInitializer);

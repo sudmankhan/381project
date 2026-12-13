@@ -17,6 +17,7 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/DevourKnightAnimInstance.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
@@ -137,6 +138,39 @@ USkeletalMeshComponent* ADevourCharacter::GetVisualMesh() const
 		? KnightVisual.Get() : GetMesh();
 }
 
+float ADevourCharacter::PlayAnimMontage(UAnimMontage* Montage,float PlayRate,FName StartSection)
+{
+	USkeletalMeshComponent* Visual=GetVisualMesh();
+	if (Montage && Visual!=GetMesh() && Visual->GetSkeletalMeshAsset()
+		&& Montage->GetSkeleton()==Visual->GetSkeletalMeshAsset()->GetSkeleton())
+	{
+		if (UAnimInstance* Anim=Visual->GetAnimInstance())
+		{
+			const float Length=Anim->Montage_Play(Montage,PlayRate);
+			if (Length>0.f && !StartSection.IsNone()) Anim->Montage_JumpToSection(StartSection,Montage);
+			return Length;
+		}
+		return 0.f;
+	}
+	return Super::PlayAnimMontage(Montage,PlayRate,StartSection);
+}
+
+void ADevourCharacter::StopAnimMontage(UAnimMontage* Montage)
+{
+	USkeletalMeshComponent* Visual=GetVisualMesh();
+	if (Visual!=GetMesh())
+	{
+		if (UAnimInstance* Anim=Visual->GetAnimInstance())
+		{
+			if (UAnimMontage* Playing=Montage ? Montage : Anim->GetCurrentActiveMontage())
+			{
+				Anim->Montage_Stop(Playing->BlendOut.GetBlendTime(),Playing);
+			}
+		}
+	}
+	Super::StopAnimMontage(Montage);
+}
+
 void ADevourCharacter::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -150,7 +184,9 @@ void ADevourCharacter::ConfigureKnightVisual()
 	Source->SetVisibility(!bShowKnight, false);
 	Source->SetCastShadow(!bShowKnight);
 	KnightVisual->SetVisibility(bShowKnight, false);
-	KnightRetarget->SetComponentTickEnabled(bShowKnight);
+	// The knight's native slot plays its authored attacks over the same retargeted
+	// locomotion, so the performance-capture component must not replace its instance.
+	KnightRetarget->SetComponentTickEnabled(false);
 	if (!bShowKnight)
 	{
 		return;
@@ -165,10 +201,12 @@ void ADevourCharacter::ConfigureKnightVisual()
 	// Invisible source still needs full pose evaluation for movement, montages and hit notifies.
 	Source->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	KnightVisual->AddTickPrerequisiteComponent(Source);
-	KnightRetarget->SetSourcePerformerMesh(Source);
-	KnightRetarget->SetControlledMesh(KnightVisual);
-	KnightRetarget->SetRetargetAsset(KnightRetargetAsset);
-	KnightRetarget->InitiateAnimation();
+	KnightVisual->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	KnightVisual->SetAnimInstanceClass(UDevourKnightAnimInstance::StaticClass());
+	if (auto* Anim=Cast<UDevourKnightAnimInstance>(KnightVisual->GetAnimInstance()))
+	{
+		Anim->Configure(KnightRetargetAsset,Source);
+	}
 }
 
 void ADevourCharacter::BeginPlay()

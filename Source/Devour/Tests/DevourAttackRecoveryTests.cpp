@@ -67,7 +67,8 @@ bool FDevourAttackRecoveryTest::RunTest(const FString& Parameters)
 		Forms->bDebugUnlockAllForms = true;
 		// this walks every form back to back, the switch cooldown has its own test
 		Forms->SwitchCooldown = 0.0f;
-		for (EDevourForm Form : { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler, EDevourForm::Bulwark })
+		// bulwark's spear string is authored on the knight with no return clips, its own test covers it
+		for (EDevourForm Form : { EDevourForm::Executioner, EDevourForm::Beast, EDevourForm::Mauler })
 		{
 			Melee->CancelAttack();
 			TestTrue(TEXT("Form switches"), Forms->SetForm(Form));

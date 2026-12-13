@@ -25,7 +25,8 @@ public class Devour : ModuleRules
 			"IKRig",
 			"AnimGraphRuntime",
 			"PerformanceCaptureCore",
-			"MediaAssets"
+			"MediaAssets",
+			"AudioMixer"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

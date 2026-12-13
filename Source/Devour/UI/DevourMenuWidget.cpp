@@ -1,9 +1,12 @@
 #include "DevourMenuWidget.h"
 #include "DevourUIStyle.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/WidgetSwitcherSlot.h"
 #include "Core/DevourGameInstance.h"
@@ -12,7 +15,12 @@
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Engine/Texture2D.h"
-#include "Misc/PackageName.h"
+#include "FileMediaSource.h"
+#include "MediaPlayer.h"
+#include "MediaSoundComponent.h"
+#include "MediaTexture.h"
+#include "Misc/Paths.h"
+#include "TimerManager.h"
 #include "Components/Border.h"
 #include "Components/ButtonSlot.h"
 #include "Components/TextBlock.h"
@@ -48,6 +56,7 @@ UTextBlock* UDevourMenuWidget::MakeText(const FText& Text, int32 Size)
 	Block->SetText(Text);
 	FSlateFontInfo Font = Block->GetFont();
 	Font.Size = Size;
+	Font.LetterSpacing = 80;
 	Block->SetFont(Font);
 	Block->SetColorAndOpacity(FSlateColor(DevourUI::Bone));
 	Block->SetShadowOffset(FVector2D(1.0f, 2.0f));
@@ -58,11 +67,17 @@ UTextBlock* UDevourMenuWidget::MakeText(const FText& Text, int32 Size)
 UButton* UDevourMenuWidget::MakeButton(const FText& Label)
 {
 	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-	if (UButtonSlot* Content = Cast<UButtonSlot>(Button->AddChild(MakeText(Label, 28))))
+	UTextBlock* Text = MakeText(Label.ToUpper(), 26);
+	// the button style drives the color, so hover can light the words up
+	Text->SetColorAndOpacity(FSlateColor::UseForeground());
+	FSlateFontInfo Font = Text->GetFont();
+	Font.LetterSpacing = 320;
+	Text->SetFont(Font);
+	if (UButtonSlot* Content = Cast<UButtonSlot>(Button->AddChild(Text)))
 	{
-		Content->SetPadding(FMargin(64.0f, 20.0f));
+		Content->SetPadding(FMargin(64.0f, 12.0f));
 	}
-	DevourUI::StyleButton(Button);
+	DevourUI::StyleTextButton(Button);
 	Button->OnHovered.AddDynamic(this, &UDevourMenuWidget::PlayHover);
 	Button->OnClicked.AddDynamic(this, &UDevourMenuWidget::PlayClick);
 	return Button;
@@ -77,22 +92,12 @@ USizeBox* UDevourMenuWidget::Sized(UWidget* Child, float Width, float Height)
 	return Box;
 }
 
-UWidget* UDevourMenuWidget::MakePanel(UWidget* Child)
-{
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Panel->SetBrush(DevourUI::BoxBrush(TEXT("T_Menu_Panel"), FMargin(0.13f, 0.19f)));
-	Panel->SetPadding(FMargin(128.0f, 64.0f));
-	Panel->SetContent(Child);
-	return Panel;
-}
-
-void UDevourMenuWidget::AddPage(UWidget* Page, EHorizontalAlignment Align, const FMargin& PagePadding)
+void UDevourMenuWidget::AddPage(UWidget* Page)
 {
 	if (UWidgetSwitcherSlot* PageSlot = Cast<UWidgetSwitcherSlot>(Pages->AddChild(Page)))
 	{
-		PageSlot->SetHorizontalAlignment(Align);
+		PageSlot->SetHorizontalAlignment(HAlign_Center);
 		PageSlot->SetVerticalAlignment(VAlign_Center);
-		PageSlot->SetPadding(PagePadding);
 	}
 }
 
@@ -109,7 +114,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
-		// dark fill, the splash art over it if there is one, then the pages
+		// black, the title video pinned left over it, then the pages in the dark right side
 		UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Root"));
 		WidgetTree->RootWidget = Root;
 
@@ -121,27 +126,38 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		};
 
 		UBorder* Shade = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Shade"));
-		Shade->SetBrush(FSlateColorBrush(FLinearColor(0.02f, 0.02f, 0.03f, 1.0f)));
+		Shade->SetBrush(FSlateColorBrush(FLinearColor::Black));
 		Fill(Shade);
 
-		// optional splash art: import a texture at this path and it shows, no code change. without it the dark fill is the background
-		if (FPackageName::DoesPackageExist(TEXT("/Game/Devour/UI/Textures/T_Menu_Background")))
+		// fit and not fill, so the head is never cropped. wider screens just get more black on the right
+		UScaleBox* Screen = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("Screen"));
+		Screen->SetStretch(EStretch::ScaleToFit);
+		// intro sits on top of the idle loop and gets out of the way when it ends
+		UOverlay* Clips = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Clips"));
+		Clips->AddChildToOverlay(MakeVideoImage(IdleTexture));
+		IntroImage = MakeVideoImage(IntroTexture);
+		Clips->AddChildToOverlay(IntroImage);
+		if (UScaleBoxSlot* VideoSlot = Cast<UScaleBoxSlot>(Screen->AddChild(Clips)))
 		{
-			if (const UTexture2D* Splash = DevourUI::Texture(TEXT("T_Menu_Background")))
-			{
-				// cover the screen at any aspect ratio, cropping the art instead of stretching it
-				UScaleBox* Cover = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("Cover"));
-				Cover->SetStretch(EStretch::ScaleToFill);
-				Cover->SetClipping(EWidgetClipping::ClipToBounds);
-				UImage* Art = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Art"));
-				Art->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Background"), FVector2D(Splash->GetImportedSize())));
-				Cover->AddChild(Art);
-				Fill(Cover);
-			}
+			VideoSlot->SetHorizontalAlignment(HAlign_Left);
+			VideoSlot->SetVerticalAlignment(VAlign_Center);
 		}
+		Fill(Screen);
 
 		Pages = WidgetTree->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass(), TEXT("Pages"));
-		Fill(Pages);
+
+		UHorizontalBox* Columns = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("Columns"));
+		auto AddColumn = [Columns](UWidget* Child, float Share)
+		{
+			UHorizontalBoxSlot* Column = Columns->AddChildToHorizontalBox(Child);
+			FSlateChildSize Size(ESlateSizeRule::Fill);
+			Size.Value = Share;
+			Column->SetSize(Size);
+			Column->SetVerticalAlignment(VAlign_Fill);
+		};
+		AddColumn(WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass()), 0.42f);
+		AddColumn(Pages, 0.58f);
+		Fill(Columns);
 
 		// main
 		UVerticalBox* Main = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -150,8 +166,8 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 			UImage* Logo = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Logo"));
 			// fixed width, height follows the art. imported size, because GetSizeX is a square placeholder while the editor is still building the texture
 			const FIntPoint Size = Title->GetImportedSize();
-			Logo->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Logo"), FVector2D(800.0f, 800.0f * Size.Y / FMath::Max(Size.X, 1))));
-			AddCentered(Main, Logo, 80.0f);
+			Logo->SetBrush(DevourUI::ImageBrush(TEXT("T_Menu_Logo"), FVector2D(640.0f, 640.0f * Size.Y / FMath::Max(Size.X, 1))));
+			AddCentered(Main, Logo, 96.0f);
 		}
 		else
 		{
@@ -159,15 +175,14 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		}
 		UButton* Play = MakeButton(FText::FromString(TEXT("Play")));
 		Play->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnPlayClicked);
-		AddCentered(Main, Sized(Play, 420.0f, 88.0f), 16.0f);
+		AddCentered(Main, Sized(Play, 420.0f, 68.0f), 12.0f);
 		UButton* Help = MakeButton(FText::FromString(TEXT("Help")));
 		Help->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnHelpClicked);
-		AddCentered(Main, Sized(Help, 420.0f, 88.0f), 16.0f);
+		AddCentered(Main, Sized(Help, 420.0f, 68.0f), 12.0f);
 		UButton* Bot = MakeButton(FText::FromString(TEXT("Watch Bot")));
 		Bot->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotClicked);
-		AddCentered(Main, Sized(Bot, 420.0f, 88.0f), 0.0f);
-		// title centered on screen with the buttons stacked under it
-		AddPage(Main, HAlign_Center, FMargin(0.0f));
+		AddCentered(Main, Sized(Bot, 420.0f, 68.0f), 0.0f);
+		AddPage(Main);
 
 		// help. keep in sync with the input setup in DevourCharacter
 		UVerticalBox* HelpPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -197,7 +212,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		UButton* HelpBack = MakeButton(FText::FromString(TEXT("Back")));
 		HelpBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
 		AddCentered(HelpPage, Sized(HelpBack, 300.0f, 76.0f), 0.0f);
-		AddPage(MakePanel(HelpPage), HAlign_Center, FMargin(0.0f));
+		AddPage(HelpPage);
 
 		// level select, buttons get filled in RefreshLevelList
 		UVerticalBox* Levels = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -208,7 +223,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		UButton* LevelsBack = MakeButton(FText::FromString(TEXT("Back")));
 		LevelsBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
 		AddCentered(Levels, Sized(LevelsBack, 300.0f, 76.0f), 0.0f);
-		AddPage(MakePanel(Levels), HAlign_Center, FMargin(0.0f));
+		AddPage(Levels);
 
 		// bot difficulty, picking one starts a fresh run from the tutorial
 		UVerticalBox* BotPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -226,7 +241,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		UButton* BotBack = MakeButton(FText::FromString(TEXT("Back")));
 		BotBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
 		AddCentered(BotPage, Sized(BotBack, 300.0f, 76.0f), 0.0f);
-		AddPage(MakePanel(BotPage), HAlign_Center, FMargin(0.0f));
+		AddPage(BotPage);
 
 		Pages->SetActiveWidgetIndex(PageMain);
 	}
@@ -244,15 +259,109 @@ void UDevourMenuWidget::NativeConstruct()
 		GI->OnUnlocksChanged.AddUniqueDynamic(this, &UDevourMenuWidget::HandleUnlocksChanged);
 	}
 	RefreshLevelList();
+	StartVideo();
 }
 
 void UDevourMenuWidget::NativeDestruct()
 {
+	StopVideo();
 	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetGameInstance()))
 	{
 		GI->OnUnlocksChanged.RemoveDynamic(this, &UDevourMenuWidget::HandleUnlocksChanged);
 	}
 	Super::NativeDestruct();
+}
+
+UImage* UDevourMenuWidget::MakeVideoImage(TObjectPtr<UMediaTexture>& Texture)
+{
+	// no auto clear, the last frame has to stay up through the handover
+	Texture = NewObject<UMediaTexture>(this);
+	Texture->NewStyleOutput = true;
+	Texture->ClearColor = FLinearColor::Black;
+	Texture->AutoClear = false;
+	Texture->UpdateResource();
+
+	FSlateBrush Brush;
+	Brush.SetResourceObject(Texture);
+	Brush.ImageSize = FVector2D(1280.0f, 720.0f);
+	UImage* Image = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+	Image->SetBrush(Brush);
+	return Image;
+}
+
+void UDevourMenuWidget::StartVideo()
+{
+	if (IntroPlayer || !IntroTexture || !IdleTexture)
+	{
+		return;
+	}
+
+	auto MakePlayer = [this](UMediaTexture* Texture, bool bLoop)
+	{
+		UMediaPlayer* Player = NewObject<UMediaPlayer>(this);
+		// the idle is opened now so it is ready, but waits for the intro
+		Player->PlayOnOpen = !bLoop;
+		Player->SetLooping(bLoop);
+		Texture->SetMediaPlayer(Player);
+		Texture->UpdateResource();
+		return Player;
+	};
+	auto Open = [this](UMediaPlayer* Player, const TCHAR* File)
+	{
+		UFileMediaSource* Source = NewObject<UFileMediaSource>(this);
+		Source->SetFilePath(FPaths::ProjectContentDir() / TEXT("Movies") / File);
+		Player->OpenSource(Source);
+	};
+
+	IntroPlayer = MakePlayer(IntroTexture, false);
+	IdlePlayer = MakePlayer(IdleTexture, true);
+	IntroPlayer->OnEndReached.AddDynamic(this, &UDevourMenuWidget::HandleIntroFinished);
+	IntroImage->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+	// only the intro has sound. it follows the music slider, 0.7 is the slider default
+	const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetGameInstance());
+	VideoSound = NewObject<UMediaSoundComponent>(GetOwningPlayer());
+	VideoSound->bIsUISound = true;
+	VideoSound->SetMediaPlayer(IntroPlayer);
+	VideoSound->RegisterComponent();
+	VideoSound->SetVolumeMultiplier(GI ? GI->MusicVolume / 0.7f : 1.0f);
+
+	Open(IdlePlayer, TEXT("MainMenuIdle.mp4"));
+	Open(IntroPlayer, TEXT("MainMenuIntro.mp4"));
+}
+
+void UDevourMenuWidget::HandleIntroFinished()
+{
+	if (!IdlePlayer)
+	{
+		return;
+	}
+	IdlePlayer->Play();
+	// give the idle a moment to put a frame up before uncovering it
+	FTimerHandle Handle;
+	GetWorld()->GetTimerManager().SetTimer(Handle, this, &UDevourMenuWidget::HideIntro, 0.2f);
+}
+
+void UDevourMenuWidget::HideIntro()
+{
+	IntroImage->SetVisibility(ESlateVisibility::Hidden);
+}
+
+void UDevourMenuWidget::StopVideo()
+{
+	for (TObjectPtr<UMediaPlayer>* Player : { &IntroPlayer, &IdlePlayer })
+	{
+		if (*Player)
+		{
+			(*Player)->Close();
+			*Player = nullptr;
+		}
+	}
+	if (VideoSound)
+	{
+		VideoSound->DestroyComponent();
+		VideoSound = nullptr;
+	}
 }
 
 void UDevourMenuWidget::RefreshLevelList()

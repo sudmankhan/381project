@@ -9,6 +9,10 @@ class UWidgetSwitcher;
 class UVerticalBox;
 class UTextBlock;
 class USizeBox;
+class UMediaPlayer;
+class UMediaTexture;
+class UMediaSoundComponent;
+class UImage;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDevourLevelChosen, int32, LevelIndex);
 
@@ -32,7 +36,7 @@ private:
 	int32 LevelIndex = INDEX_NONE;
 };
 
-// main menu, help, and level select as pages of one widget. all built in code, no bp needed
+// main menu, help, and level select as pages of one widget over the title video. all built in code, no bp needed
 UCLASS()
 class UDevourMenuWidget : public UUserWidget
 {
@@ -52,9 +56,17 @@ private:
 	UButton* MakeButton(const FText& Label);
 	void AddCentered(UVerticalBox* Box, UWidget* Child, float BottomPad);
 	USizeBox* Sized(UWidget* Child, float Width, float Height);
-	// wraps a page in the framed menu panel
-	UWidget* MakePanel(UWidget* Child);
-	void AddPage(UWidget* Page, EHorizontalAlignment Align, const FMargin& PagePadding);
+	void AddPage(UWidget* Page);
+
+	// the title video from Content/Movies. the intro plays once with sound, then the silent idle loops under it
+	void StartVideo();
+	void StopVideo();
+	UImage* MakeVideoImage(TObjectPtr<UMediaTexture>& Texture);
+
+	UFUNCTION()
+	void HandleIntroFinished();
+
+	void HideIntro();
 
 	// rebuilds the buttons from the game instance catalog
 	void RefreshLevelList();
@@ -97,4 +109,22 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UVerticalBox> LevelList;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaPlayer> IntroPlayer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaPlayer> IdlePlayer;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaTexture> IntroTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaTexture> IdleTexture;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> IntroImage;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMediaSoundComponent> VideoSound;
 };

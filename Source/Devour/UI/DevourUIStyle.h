@@ -22,6 +22,9 @@ namespace DevourUI
 	    slate draws the border at that fraction of the texture's own pixels, which is why the full-size art can't be used */
 	FSlateBrush BoxBrush(const TCHAR* Name, const FMargin& Margin);
 
+	/** bare words with no frame, dim until hovered, with a faint blood red wash behind */
+	void StyleTextButton(UButton* Button);
+
 	/** the stone button with its normal, hover, pressed and disabled art */
 	void StyleButton(UButton* Button);
 

@@ -27,7 +27,6 @@
 #include "Engine/World.h"
 #include "Core/DevourLore.h"
 #include "DevourGameMode.h"
-#include "Audio/DevourMusicComponent.h"
 #include "UI/DevourLoreCard.h"
 #include "UI/DevourUIStyle.h"
 #include "UI/DevourSkillInfo.h"
@@ -530,7 +529,6 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 				TrackedBoss = *It;
 				UDevourLoreCard::ShowToast(this, DevourLore::GetBossTitle(), DevourLore::GetBossIntroLine(), 5.0f);
 				DevourAudio::Play2D(this, DevourAudio::ESound::BossIntro);
-				SetBossMusic(true);
 				break;
 			}
 		}
@@ -551,7 +549,6 @@ void UDevourFormHUD::RefreshBoss(float DeltaTime)
 			// tracked while alive and now dead: that was the kill
 			ShowBossBanner(NSLOCTEXT("DevourHUD", "BossFalls", "MALAKOR FALLS..."), FLinearColor(1.0f, 0.85f, 0.3f));
 			UDevourLoreCard::ShowToast(this, FText::GetEmpty(), DevourLore::GetBossFallsLine(), 6.0f);
-			SetBossMusic(false);
 		}
 		TrackedBoss.Reset();
 		LastBossPhase = 1;
@@ -725,16 +722,3 @@ void UDevourFormHUD::Refresh()
 	RefreshFormCooldown(0.0f);
 }
 
-void UDevourFormHUD::SetBossMusic(bool bBoss) const
-{
-	if (const UWorld* World = GetWorld())
-	{
-		if (const ADevourGameMode* GM = Cast<ADevourGameMode>(World->GetAuthGameMode()))
-		{
-			if (GM->Music)
-			{
-				GM->Music->SetBossMusic(bBoss);
-			}
-		}
-	}
-}

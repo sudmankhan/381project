@@ -13,4 +13,9 @@ class ADevourMenuGameMode : public AGameModeBase
 public:
 
 	ADevourMenuGameMode();
+
+private:
+
+	UPROPERTY()
+	TObjectPtr<class UDevourMusicComponent> Music;
 };

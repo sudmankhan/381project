@@ -4,7 +4,6 @@
 #include "DevourMeleeComponent.h"
 #include "DevourGroundMarker.h"
 #include "Audio/DevourAudio.h"
-#include "Audio/DevourMusicComponent.h"
 #include "DevourGameMode.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -168,10 +167,6 @@ void ADevourBoss::EnterPhaseTwo()
 	ShowLabel(TEXT("PHASE 2"), 2.0f);
 	DevourAudio::Play2D(this, DevourAudio::ESound::BossMaskShatter);
 	DevourAudio::Play2D(this, DevourAudio::ESound::BossEnrage);
-	if (const ADevourGameMode* Mode = Cast<ADevourGameMode>(GetWorld()->GetAuthGameMode()); Mode && Mode->Music)
-	{
-		Mode->Music->SetBossPhase(2);
-	}
 	OnPhaseChanged(Phase);
 }
 

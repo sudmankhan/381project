@@ -125,7 +125,6 @@ private:
 	TWeakObjectPtr<ADevourBoss> TrackedBoss;
 	// big center text for the phase change and the kill, fades on its own
 	void ShowBossBanner(const FText& Message, const FLinearColor& Color);
-	void SetBossMusic(bool bBoss) const;
 	UPROPERTY(Transient)
 	TObjectPtr<UTextBlock> BossBanner;
 	float BossBannerAge = 999.0f;

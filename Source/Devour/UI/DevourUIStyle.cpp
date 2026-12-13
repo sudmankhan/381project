@@ -1,4 +1,6 @@
 #include "DevourUIStyle.h"
+#include "Brushes/SlateNoResource.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Button.h"
 #include "Engine/Texture2D.h"
 #include "Misc/Paths.h"
@@ -63,6 +65,25 @@ namespace DevourUI
 			Style.SetPressedPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
 			Button->SetStyle(Style);
 		}
+	}
+
+	void StyleTextButton(UButton* Button)
+	{
+		if (!Button)
+		{
+			return;
+		}
+		const FSlateNoResource Nothing;
+		const FSlateRoundedBoxBrush Hovered(FLinearColor(0.16f, 0.005f, 0.005f, 0.55f), 2.0f);
+		const FSlateRoundedBoxBrush Pressed(FLinearColor(0.09f, 0.0f, 0.0f, 0.7f), 2.0f);
+		Apply(Button, Nothing, Hovered, Pressed, Nothing);
+
+		FButtonStyle Style = Button->GetStyle();
+		Style.SetNormalForeground(FSlateColor(Muted));
+		Style.SetHoveredForeground(FSlateColor(Bone));
+		Style.SetPressedForeground(FSlateColor(Bone));
+		Style.SetDisabledForeground(FSlateColor(Muted));
+		Button->SetStyle(Style);
 	}
 
 	void StyleButton(UButton* Button)

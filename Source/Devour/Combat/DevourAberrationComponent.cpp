@@ -297,6 +297,8 @@ void UDevourAberrationComponent::DoQuake()
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	// marks it as the player's own box, not something to dodge
+	Params.Owner = Owner;
 	if (ADevourGroundMarker* Marker = GetWorld()->SpawnActor<ADevourGroundMarker>(QuakeOrigin, FRotator::ZeroRotator, Params))
 	{
 		Marker->Setup(EDevourMarkerShape::Box, FVector2D(QuakeLength, QuakeWidth), FLinearColor(1.0f, 0.55f, 0.1f, 0.2f), FLinearColor(1.0f, 0.1f, 0.05f, 0.6f), QuakeChannelTime);

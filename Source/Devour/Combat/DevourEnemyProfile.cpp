@@ -19,7 +19,7 @@ namespace
 	{
 		// slow and heavy, the wide swing is the whole point
 		FDevourEnemyClassProfile P;
-		P.Damage = 1.8f;
+		P.Damage = 1.6f;
 		P.Speed = 0.85f;
 		P.Range = 1.15f;
 		P.Radius = 1.3f;
@@ -55,7 +55,7 @@ namespace
 		P.Windup = 1.4f;
 		P.Recovery = 1.3f;
 		// stomp centered on the enemy
-		P.Special = MakeSpecial(1.8f, 3.0f, 0.0f, 1.6f, 1.0f, 8.0f);
+		P.Special = MakeSpecial(1.6f, 2.6f, 0.0f, 1.6f, 1.0f, 8.0f);
 		return P;
 	}
 
@@ -63,8 +63,8 @@ namespace
 	{
 		// blocks one frontal attack, then its guard is down for a few seconds. flank it or wait it out. the only class that knocks back
 		FDevourEnemyClassProfile P;
-		P.Health = 1.5f;
-		P.Damage = 1.0f;
+		P.Health = 1.3f;
+		P.Damage = 0.85f;
 		P.Speed = 0.8f;
 		P.bGuard = true;
 		P.Knockback = 700.0f;

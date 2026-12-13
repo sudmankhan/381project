@@ -21,15 +21,62 @@ UDevourGameInstance::UDevourGameInstance()
 	AddLevel(TEXT("Level 3"), TEXT("/Game/Maps/Lvl_Level3.Lvl_Level3"), false);
 }
 
+UDevourGameInstance::FProgressSnapshot UDevourGameInstance::CaptureProgress() const
+{
+	FProgressSnapshot Result;
+	Result.ClassRanks = ClassRanks;
+	Result.UnlockedForms = UnlockedForms;
+	Result.UnlockedAberrations = UnlockedAberrations;
+	Result.EquippedAberration = EquippedAberration;
+	Result.WavesCleared = WavesCleared;
+	Result.TotalKills = TotalKills;
+	Result.bValid = true;
+	return Result;
+}
+
+void UDevourGameInstance::ApplyProgress(const FProgressSnapshot& From)
+{
+	ClassRanks = From.ClassRanks;
+	UnlockedForms = From.UnlockedForms;
+	UnlockedAberrations = From.UnlockedAberrations;
+	EquippedAberration = From.EquippedAberration;
+	// threat is computed from this, so it drops back with everything else
+	WavesCleared = From.WavesCleared;
+	TotalKills = From.TotalKills;
+}
+
 void UDevourGameInstance::TakeLevelSnapshot()
 {
-	Snapshot.ClassRanks = ClassRanks;
-	Snapshot.UnlockedForms = UnlockedForms;
-	Snapshot.UnlockedAberrations = UnlockedAberrations;
-	Snapshot.EquippedAberration = EquippedAberration;
-	Snapshot.WavesCleared = WavesCleared;
-	Snapshot.TotalKills = TotalKills;
-	Snapshot.bValid = true;
+	Snapshot = CaptureProgress();
+}
+
+void UDevourGameInstance::SaveBossCheckpoint(const UWorld* World, int32 Wave)
+{
+	BossSnapshot = CaptureProgress();
+	BossLevel = UGameplayStatics::GetCurrentLevelName(World);
+	BossWave = Wave;
+}
+
+bool UDevourGameInstance::RestoreBossCheckpoint(const UWorld* World)
+{
+	if (!BossSnapshot.bValid || BossLevel != UGameplayStatics::GetCurrentLevelName(World))
+	{
+		return false;
+	}
+	ApplyProgress(BossSnapshot);
+	bResumeAtBoss = true;
+	return true;
+}
+
+int32 UDevourGameInstance::TakeResumeWave()
+{
+	if (bResumeAtBoss)
+	{
+		bResumeAtBoss = false;
+		return BossWave;
+	}
+	BossSnapshot = FProgressSnapshot();
+	return 0;
 }
 
 void UDevourGameInstance::ApplyAudioSettings()
@@ -85,7 +132,11 @@ void UDevourGameInstance::EnsureLevelSnapshot(const UWorld* World)
 	{
 		// a new level never starts paused, whatever was held when the last one ended
 		ClearPauses();
-		TakeLevelSnapshot();
+		// a boss retry is still the same visit, keep what the player first walked in with
+		if (!bResumeAtBoss)
+		{
+			TakeLevelSnapshot();
+		}
 		SnapshotWorld = World;
 	}
 }
@@ -96,13 +147,7 @@ bool UDevourGameInstance::RestoreLevelSnapshot()
 	{
 		return false;
 	}
-	ClassRanks = Snapshot.ClassRanks;
-	UnlockedForms = Snapshot.UnlockedForms;
-	UnlockedAberrations = Snapshot.UnlockedAberrations;
-	EquippedAberration = Snapshot.EquippedAberration;
-	// threat is computed from this, so it drops back with everything else
-	WavesCleared = Snapshot.WavesCleared;
-	TotalKills = Snapshot.TotalKills;
+	ApplyProgress(Snapshot);
 	return true;
 }
 

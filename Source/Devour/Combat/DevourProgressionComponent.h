@@ -25,7 +25,7 @@ public:
 
 	/** every kill of any class gives these, stacking forever */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression|Flat", meta = (ClampMin = 0))
-	float MaxHealthPerKill = 0.0f;
+	float MaxHealthPerKill = 2.5f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Progression|Flat", meta = (ClampMin = 0))
 	float DamagePerKill = 0.15f;

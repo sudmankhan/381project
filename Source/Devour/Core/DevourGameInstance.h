@@ -131,6 +131,15 @@ public:
 
 	bool HasLevelSnapshot() const { return Snapshot.bValid; }
 
+	/** called as a boss wave begins, so dying to it doesn't replay the whole level */
+	void SaveBossCheckpoint(const UWorld* World, int32 Wave);
+
+	/** rolls progression back to the boss wave and marks the reload to start there. false if this level has no checkpoint */
+	bool RestoreBossCheckpoint(const UWorld* World);
+
+	/** the wave a reload should start on, 0 for a fresh entry. a fresh entry forgets any old checkpoint */
+	int32 TakeResumeWave();
+
 private:
 
 	// the fields a death reload rolls back. level unlocks are not in here, travelling to a level is not an attempt that can fail
@@ -145,6 +154,14 @@ private:
 		bool bValid = false;
 	};
 	FProgressSnapshot Snapshot;
+
+	FProgressSnapshot CaptureProgress() const;
+	void ApplyProgress(const FProgressSnapshot& From);
+
+	FProgressSnapshot BossSnapshot;
+	FString BossLevel;
+	int32 BossWave = 0;
+	bool bResumeAtBoss = false;
 
 	// source name -> how many times it is held
 	TMap<FName, int32> PauseSources;

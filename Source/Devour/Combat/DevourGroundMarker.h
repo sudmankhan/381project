@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Components/StaticMeshComponent.h"
 #include "DevourGroundMarker.generated.h"
 
 class UStaticMeshComponent;
@@ -31,6 +32,13 @@ public:
 	void SetPlacement(const FVector& Location, float Yaw);
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	// what the floor is showing, the bot reads these like a player would
+	/** false for flashes that fade out after a hit */
+	bool IsWarning() const { return ColorTo.A > 0.01f; }
+	bool IsDisc() const { return Mesh->GetStaticMesh() == DiscMesh; }
+	FVector2D GetSize() const { const FVector Scale = Mesh->GetRelativeScale3D(); return FVector2D(Scale.X, Scale.Y) * 100.0; }
+	float GetTimeLeft() const { return FMath::Max(0.0f, Duration - Age); }
 
 private:
 

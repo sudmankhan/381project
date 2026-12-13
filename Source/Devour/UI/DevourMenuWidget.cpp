@@ -7,6 +7,7 @@
 #include "Components/SizeBox.h"
 #include "Components/WidgetSwitcherSlot.h"
 #include "Core/DevourGameInstance.h"
+#include "Bot/DevourBotSubsystem.h"
 #include "Audio/DevourAudio.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
@@ -161,7 +162,10 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		AddCentered(Main, Sized(Play, 420.0f, 88.0f), 16.0f);
 		UButton* Help = MakeButton(FText::FromString(TEXT("Help")));
 		Help->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnHelpClicked);
-		AddCentered(Main, Sized(Help, 420.0f, 88.0f), 0.0f);
+		AddCentered(Main, Sized(Help, 420.0f, 88.0f), 16.0f);
+		UButton* Bot = MakeButton(FText::FromString(TEXT("Watch Bot")));
+		Bot->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotClicked);
+		AddCentered(Main, Sized(Bot, 420.0f, 88.0f), 0.0f);
 		// title centered on screen with the buttons stacked under it
 		AddPage(Main, HAlign_Center, FMargin(0.0f));
 
@@ -205,6 +209,24 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		LevelsBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
 		AddCentered(Levels, Sized(LevelsBack, 300.0f, 76.0f), 0.0f);
 		AddPage(MakePanel(Levels), HAlign_Center, FMargin(0.0f));
+
+		// bot difficulty, picking one starts a fresh run from the tutorial
+		UVerticalBox* BotPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		AddCentered(BotPage, MakeText(FText::FromString(TEXT("Watch Bot")), 56), 12.0f);
+		AddCentered(BotPage, MakeText(FText::FromString(TEXT("Plays the whole game from the start. F9 takes you back here.")), 18), 24.0f);
+		UButton* Novice = MakeButton(FText::FromString(TEXT("Novice")));
+		Novice->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotNovice);
+		AddCentered(BotPage, Sized(Novice, 420.0f, 88.0f), 12.0f);
+		UButton* Skilled = MakeButton(FText::FromString(TEXT("Skilled")));
+		Skilled->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotSkilled);
+		AddCentered(BotPage, Sized(Skilled, 420.0f, 88.0f), 12.0f);
+		UButton* Master = MakeButton(FText::FromString(TEXT("Master")));
+		Master->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotMaster);
+		AddCentered(BotPage, Sized(Master, 420.0f, 88.0f), 24.0f);
+		UButton* BotBack = MakeButton(FText::FromString(TEXT("Back")));
+		BotBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
+		AddCentered(BotPage, Sized(BotBack, 300.0f, 76.0f), 0.0f);
+		AddPage(MakePanel(BotPage), HAlign_Center, FMargin(0.0f));
 
 		Pages->SetActiveWidgetIndex(PageMain);
 	}
@@ -277,6 +299,26 @@ void UDevourMenuWidget::OnHelpClicked()
 void UDevourMenuWidget::OnBackClicked()
 {
 	Pages->SetActiveWidgetIndex(PageMain);
+}
+
+void UDevourMenuWidget::OnBotClicked()
+{
+	Pages->SetActiveWidgetIndex(PageBot);
+}
+
+void UDevourMenuWidget::OnBotNovice()
+{
+	GetGameInstance()->GetSubsystem<UDevourBotSubsystem>()->StartRun(EDevourBotSkill::Novice);
+}
+
+void UDevourMenuWidget::OnBotSkilled()
+{
+	GetGameInstance()->GetSubsystem<UDevourBotSubsystem>()->StartRun(EDevourBotSkill::Skilled);
+}
+
+void UDevourMenuWidget::OnBotMaster()
+{
+	GetGameInstance()->GetSubsystem<UDevourBotSubsystem>()->StartRun(EDevourBotSkill::Master);
 }
 
 void UDevourMenuWidget::HandleLevelChosen(int32 LevelIndex)

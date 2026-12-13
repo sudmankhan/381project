@@ -26,14 +26,15 @@ ADevourBoss::ADevourBoss()
 	SetPacedAuto(true);
 	AIControllerClass = ADevourBossAIController::StaticClass();
 
-	GetHealth()->MaxHealth = 2000.0f;
+	GetHealth()->MaxHealth = 1500.0f;
 	GetCharacterMovement()->MaxWalkSpeed = 300.0f;
 
 	FDevourMeleeAttack& Attack = GetMelee()->Attack;
-	Attack.Damage = 16.0f;
+	Attack.Damage = 12.0f;
 	Attack.Range = 200.0f;
 	Attack.Radius = 140.0f;
-	Attack.WindupTime = 0.8f;
+	// long enough to walk out of on reaction, the plain swing is what kills most
+	Attack.WindupTime = 1.05f;
 	Attack.RecoveryTime = 0.8f;
 
 	const auto Range = [](EDevourBossPattern Type, float MaxRange)
@@ -294,7 +295,7 @@ void ADevourBoss::BeginCombo()
 	ShowLabel(TEXT("COMBO - CHARGING"), ComboChargeTime);
 
 	// glow builds up until the first swing, stands in for the wind up animation
-	static UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
+	UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
 	if (GlowBase)
 	{
 		if (!ChargeMaterial)
@@ -594,7 +595,7 @@ void ADevourBoss::BeginSummon()
 	ShowLabel(TEXT("SUMMON"), SummonWindup + SummonRecovery);
 	DevourAudio::PlayFrom(this, DevourAudio::ESound::BossSummon);
 	// same glow as the combo charge, in a different color so it doesn't read as an attack
-	static UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
+	UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
 	if (GlowBase)
 	{
 		if (!ChargeMaterial)

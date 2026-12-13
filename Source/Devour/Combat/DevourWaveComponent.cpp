@@ -1,4 +1,5 @@
 #include "DevourWaveComponent.h"
+#include "DevourBoss.h"
 #include "DevourHealthComponent.h"
 #include "DevourCharacter.h"
 #include "DevourEnemySpawner.h"
@@ -87,6 +88,11 @@ void UDevourWaveComponent::InitializeEncounter()
 			if (Health->IsDead()) { PlayerDied(Health, nullptr); return; }
 		}
 	}
+	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
+	{
+		// retrying the boss skips straight to its wave
+		CurrentWave = FMath::Max(GI->TakeResumeWave() - 1, 0);
+	}
 	BeginNextWave();
 }
 
@@ -135,6 +141,12 @@ void UDevourWaveComponent::BeginNextWave()
 			}
 		}
 		PendingSpawns = WaveQueue.Num();
+		const bool bBossWave = WaveQueue.ContainsByPredicate([](const FDevourWaveSpawn& Entry) { return Entry.EnemyClass->IsChildOf<ADevourBoss>(); });
+		UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance());
+		if (bBossWave && GI)
+		{
+			GI->SaveBossCheckpoint(GetWorld(), CurrentWave);
+		}
 	}
 	else
 	{
@@ -172,6 +184,8 @@ void UDevourWaveComponent::SpawnNextEnemy()
 		return;
 	}
 	Enemy->ConfigureWaveEnemy(Spawn.Tier, Spawn.Form, Spawn.Aberration);
+	// wave enemies come to the player, otherwise the wave stalls on whoever is out of earshot
+	Enemy->SetHunting();
 	if (Spawn.bFromSpawner)
 	{
 		Enemy->SetRequiresDevour(Spawn.bRequiresDevour);

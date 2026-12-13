@@ -18,7 +18,7 @@ static constexpr float WallTouchMargin = 10.0f;
 
 void ADevourBoss::ShowGlow(const FLinearColor& Color, float Strength)
 {
-	static UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
+	UMaterialInterface* GlowBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
 	if (!GlowBase)
 	{
 		return;

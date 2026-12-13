@@ -443,7 +443,7 @@ void ADevourCharacter::HealMissingFraction(float Fraction)
 
 	// pulse plays even at full health so the reward still reads
 	// own additive material, engine ones aren't flagged for skeletal meshes so they never draw as an overlay
-	static UMaterialInterface* PulseBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
+	UMaterialInterface* PulseBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourHealPulse"));
 	if (PulseBase && HealPulseDuration > 0.0f)
 	{
 		if (!HealOverlay)

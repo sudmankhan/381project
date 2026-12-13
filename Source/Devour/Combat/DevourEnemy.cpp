@@ -146,7 +146,7 @@ void ADevourEnemy::BeginPlay()
 		Health->DamageModifier.BindUObject(this, &ADevourEnemy::ModifyIncomingDamage);
 
 		// the shield. an instance of the amber material so Fade and Flash can be driven from the tick, the pulse is in the material
-		static UMaterialInterface* ShieldBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourGuardShield"));
+		UMaterialInterface* ShieldBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Devour/Materials/M_DevourGuardShield"));
 		if (ShieldBase && GuardShield)
 		{
 			ShieldMaterial = UMaterialInstanceDynamic::Create(ShieldBase, this);

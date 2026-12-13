@@ -284,7 +284,7 @@ protected:
 
 	/** share of missing health restored when a wave is cleared */
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))
-	float WaveHealFraction = 0.08f;
+	float WaveHealFraction = 0.25f;
 
 	/** share of missing health restored after devouring an elite */
 	UPROPERTY(EditAnywhere, Category="Heal", meta = (ClampMin = 0, ClampMax = 1))

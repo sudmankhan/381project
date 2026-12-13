@@ -132,11 +132,14 @@ void UDevourDeathScreen::Respawn()
 		return;
 	}
 	bRespawning = true;
-	// dying wipes whatever this attempt earned: threat, forms, aberrations, ranks go back to what the level began with.
-	// the level reload then rebuilds the arena, the boss and the wave state from that
+	// dying wipes whatever this attempt earned: threat, forms, aberrations, ranks go back to what the level began with,
+	// or to what they were walking into the boss. the level reload then rebuilds the arena and wave state from that
 	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
 	{
-		GI->RestoreLevelSnapshot();
+		if (!GI->RestoreBossCheckpoint(GetWorld()))
+		{
+			GI->RestoreLevelSnapshot();
+		}
 	}
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
 }

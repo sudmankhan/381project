@@ -46,7 +46,7 @@ protected:
 
 private:
 
-	enum EPage { PageMain = 0, PageHelp = 1, PageLevels = 2 };
+	enum EPage { PageMain = 0, PageHelp = 1, PageLevels = 2, PageBot = 3 };
 
 	UTextBlock* MakeText(const FText& Text, int32 Size);
 	UButton* MakeButton(const FText& Label);
@@ -67,6 +67,18 @@ private:
 
 	UFUNCTION()
 	void OnBackClicked();
+
+	UFUNCTION()
+	void OnBotClicked();
+
+	UFUNCTION()
+	void OnBotNovice();
+
+	UFUNCTION()
+	void OnBotSkilled();
+
+	UFUNCTION()
+	void OnBotMaster();
 
 	UFUNCTION()
 	void PlayHover();

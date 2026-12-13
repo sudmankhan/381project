@@ -44,6 +44,10 @@ public:
 	// Preserve authored elite rewards when respawning enemies in later waves.
 	void ConfigureWaveEnemy(EDevourEnemyTier InTier, EDevourForm InForm, EDevourAberration InAberration);
 	void SetRequiresDevour(bool bValue) { bRequiresDevour = bValue; }
+
+	/** chases the player from any distance, no aggro or give up range */
+	void SetHunting() { bHunting = true; }
+	bool IsHunting() const { return bHunting; }
 	EDevourForm GetGrantedForm() const { return GrantedForm; }
 	EDevourAberration GetGrantedAberration() const { return GrantedAberration; }
 
@@ -142,6 +146,8 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|AI")
 	bool bPassive = false;
+
+	bool bHunting = false;
 
 	/** tutorial gate. its corpse never expires and the next wave waits for the devour */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy|Devour")

@@ -184,7 +184,7 @@ void ADevourEnemyAIController::Think()
 
 	if (State == EDevourAIState::Idle)
 	{
-		if (Dist > AggroRange)
+		if (Dist > AggroRange && !Enemy->IsHunting())
 		{
 			return;
 		}
@@ -192,7 +192,7 @@ void ADevourEnemyAIController::Think()
 	}
 
 	// chase
-	if (Dist > LoseRange)
+	if (Dist > LoseRange && !Enemy->IsHunting())
 	{
 		StopMovement();
 		SetState(EDevourAIState::Idle);

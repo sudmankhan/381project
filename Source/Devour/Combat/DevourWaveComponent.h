@@ -52,16 +52,16 @@ public:
 
 	// enemy threat: grows with every wave cleared, fast at first then flattening toward the max bonuses.
 	// threat = 1 - e^(-rate * wavesCleared), so 0 at the start and approaching 1
-	/** how quickly the curve flattens. 0.29 reaches about 90% by wave 8 */
+	/** how quickly the curve flattens. slow so it keeps climbing all game, about half after the tutorial and 80% at the boss */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
-	float ThreatRate = 0.29f;
+	float ThreatRate = 0.08f;
 
-	/** added to the multiplier at full threat, 0.8 = enemies end up with 1.8x health */
+	/** added to the multiplier at full threat, 0.6 = enemies end up with 1.6x health */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
-	float MaxHealthBonus = 0.8f;
+	float MaxHealthBonus = 0.6f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
-	float MaxDamageBonus = 0.5f;
+	float MaxDamageBonus = 0.3f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 0))
 	float MaxSpeedBonus = 0.15f;

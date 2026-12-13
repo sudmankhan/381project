@@ -125,7 +125,7 @@ protected:
 	int32 ComboSwings = 3;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combo", meta = (ClampMin = 0.1))
-	float ComboDamage = 1.5f;
+	float ComboDamage = 1.3f;
 
 	/** the boss glows and builds up for this long before the first swing */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss|Combo", meta = (ClampMin = 0.1, Units = "s"))

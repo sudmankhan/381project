@@ -103,7 +103,7 @@ struct FDevourQuakeSettings
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0))
-	float DamageMultiplier = 3.0f;
+	float DamageMultiplier = 2.0f;
 
 	/** how far the rectangle reaches from the owner */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 1, Units = "cm"))
@@ -122,20 +122,14 @@ struct FDevourQuakeSettings
 
 	/** the hit lands at the end. the telegraph shows the whole time */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake", meta = (ClampMin = 0, Units = "s"))
-	float ChannelTime = 3.0f;
+	float ChannelTime = 1.3f;
 
-	// per mauler rank. channel time shrinks, the rest grows
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0))
-	float DamagePerRank = 0.3f;
-
+	// per mauler rank. only the reach grows, damage and cast time stay put
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0, Units = "cm"))
 	float LengthPerRank = 100.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0, Units = "cm"))
 	float WidthPerRank = 50.0f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Quake|Rank", meta = (ClampMin = 0, Units = "s"))
-	float ChannelReductionPerRank = 0.25f;
 };
 
 // instant knockback wave around the owner, damage scales off the equipped form's attack

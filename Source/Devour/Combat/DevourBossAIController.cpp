@@ -2,6 +2,7 @@
 #include "DevourBoss.h"
 #include "DevourHealthComponent.h"
 #include "NavigationSystem.h"
+#include "Navigation/CrowdFollowingComponent.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -10,6 +11,13 @@ ADevourBossAIController::ADevourBossAIController()
 	// the arena is closed, so once the player is inside the boss never needs to give up or wait to notice them
 	AggroRange = 6000.0f;
 	LoseRange = 12000.0f;
+
+	// one big body with moves of its own, no ring and no crowd steering
+	bSurround = false;
+	if (UCrowdFollowingComponent* Crowd = Cast<UCrowdFollowingComponent>(GetPathFollowingComponent()))
+	{
+		Crowd->SetCrowdSimulationState(ECrowdSimulationState::Disabled);
+	}
 }
 
 void ADevourBossAIController::OnChaseBlocked(ADevourEnemy* Enemy, APawn* Target, bool bNoPath)

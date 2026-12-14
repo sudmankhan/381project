@@ -1,15 +1,13 @@
 #include "DevourPauseMenu.h"
 #include "DevourUIStyle.h"
 #include "DevourSoundBoard.h"
+#include "DevourSettingsPanel.h"
 #include "Components/ButtonSlot.h"
 #include "Components/SizeBox.h"
 #include "Audio/DevourAudio.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
-#include "Components/HorizontalBox.h"
-#include "Components/HorizontalBoxSlot.h"
-#include "Components/Slider.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -75,29 +73,6 @@ UDevourPauseMenu* UDevourPauseMenu::Toggle(const UObject* WorldContext)
 	return Menu;
 }
 
-USlider* UDevourPauseMenu::AddSliderRow(UVerticalBox* Column, const TCHAR* Label, float Value, float Min, float Max)
-{
-	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-	UVerticalBoxSlot* RowSlot = Column->AddChildToVerticalBox(Row);
-	RowSlot->SetPadding(FMargin(0.0f, 8.0f));
-
-	UTextBlock* Name = MakeLabel(WidgetTree, Label, 20, FLinearColor(0.91f, 0.87f, 0.76f));
-	UHorizontalBoxSlot* NameSlot = Row->AddChildToHorizontalBox(Name);
-	NameSlot->SetPadding(FMargin(0.0f, 0.0f, 24.0f, 0.0f));
-	NameSlot->SetVerticalAlignment(VAlign_Center);
-
-	USlider* Slider = WidgetTree->ConstructWidget<USlider>();
-	Slider->SetSliderBarColor(FLinearColor(0.20f, 0.18f, 0.15f));
-	Slider->SetSliderHandleColor(DevourUI::Bone);
-	Slider->SetMinValue(Min);
-	Slider->SetMaxValue(Max);
-	Slider->SetValue(Value);
-	UHorizontalBoxSlot* SliderSlot = Row->AddChildToHorizontalBox(Slider);
-	SliderSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	SliderSlot->SetVerticalAlignment(VAlign_Center);
-	return Slider;
-}
-
 TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 {
 	if (WidgetTree && !WidgetTree->RootWidget)
@@ -124,20 +99,9 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		UTextBlock* Title = MakeLabel(WidgetTree, TEXT("PAUSED"), 56, FLinearColor(0.91f, 0.87f, 0.76f));
 		Column->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
 
-		UVerticalBox* Options = WidgetTree->ConstructWidget<UVerticalBox>();
+		UDevourSettingsPanel* Options = WidgetTree->ConstructWidget<UDevourSettingsPanel>();
 		UVerticalBoxSlot* OptionsSlot = Column->AddChildToVerticalBox(Options);
 		OptionsSlot->SetPadding(FMargin(0.0f, 32.0f, 0.0f, 24.0f));
-
-		const UDevourGameInstance* GI = GetGI(this);
-		MasterSlider = AddSliderRow(Options, TEXT("Master volume"), GI ? GI->MasterVolume : 1.0f, 0.0f, 1.0f);
-		SfxSlider = AddSliderRow(Options, TEXT("Effects"), GI ? GI->SfxVolume : 1.0f, 0.0f, 1.0f);
-		MusicSlider = AddSliderRow(Options, TEXT("Music"), GI ? GI->MusicVolume : 0.7f, 0.0f, 1.0f);
-		SensitivitySlider = AddSliderRow(Options, TEXT("Mouse sensitivity"), GI ? GI->MouseSensitivity : 1.0f, 0.25f, 3.0f);
-
-		MasterSlider->OnValueChanged.AddDynamic(this, &UDevourPauseMenu::OnMasterChanged);
-		SfxSlider->OnValueChanged.AddDynamic(this, &UDevourPauseMenu::OnSfxChanged);
-		MusicSlider->OnValueChanged.AddDynamic(this, &UDevourPauseMenu::OnMusicChanged);
-		SensitivitySlider->OnValueChanged.AddDynamic(this, &UDevourPauseMenu::OnSensitivityChanged);
 
 		auto AddButton = [this, Column](const TCHAR* Text) -> UButton*
 		{
@@ -181,26 +145,6 @@ void UDevourPauseMenu::PlayHover()
 void UDevourPauseMenu::PlayClick()
 {
 	DevourAudio::Play2D(this, DevourAudio::ESound::UiClick);
-}
-
-void UDevourPauseMenu::OnMasterChanged(float Value)
-{
-	if (UDevourGameInstance* GI = GetGI(this)) { GI->MasterVolume = Value; GI->ApplyAudioSettings(); }
-}
-
-void UDevourPauseMenu::OnSfxChanged(float Value)
-{
-	if (UDevourGameInstance* GI = GetGI(this)) { GI->SfxVolume = Value; GI->ApplyAudioSettings(); }
-}
-
-void UDevourPauseMenu::OnMusicChanged(float Value)
-{
-	if (UDevourGameInstance* GI = GetGI(this)) { GI->MusicVolume = Value; GI->ApplyAudioSettings(); }
-}
-
-void UDevourPauseMenu::OnSensitivityChanged(float Value)
-{
-	if (UDevourGameInstance* GI = GetGI(this)) { GI->MouseSensitivity = Value; }
 }
 
 FReply UDevourPauseMenu::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)

@@ -36,7 +36,7 @@ private:
 	int32 LevelIndex = INDEX_NONE;
 };
 
-// main menu, help, and level select as pages of one widget over the title video. all built in code, no bp needed
+// main menu, help, level select and settings as pages of one widget over the title video. all built in code, no bp needed
 UCLASS()
 class UDevourMenuWidget : public UUserWidget
 {
@@ -50,7 +50,7 @@ protected:
 
 private:
 
-	enum EPage { PageMain = 0, PageHelp = 1, PageLevels = 2, PageBot = 3 };
+	enum EPage { PageMain = 0, PageHelp = 1, PageLevels = 2, PageSettings = 3, PageBot = 4 };
 
 	UTextBlock* MakeText(const FText& Text, int32 Size);
 	UButton* MakeButton(const FText& Label);
@@ -68,6 +68,9 @@ private:
 
 	void HideIntro();
 
+	// the intro sound follows the music slider while it plays
+	void ApplyVideoVolume();
+
 	// rebuilds the buttons from the game instance catalog
 	void RefreshLevelList();
 
@@ -79,6 +82,12 @@ private:
 
 	UFUNCTION()
 	void OnBackClicked();
+
+	UFUNCTION()
+	void OnSettingsClicked();
+
+	UFUNCTION()
+	void OnExitClicked();
 
 	UFUNCTION()
 	void OnBotClicked();
@@ -127,4 +136,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMediaSoundComponent> VideoSound;
+
+	FDelegateHandle VolumeHandle;
 };

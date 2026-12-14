@@ -55,8 +55,8 @@ namespace
 		TEXT("Twin claw grafts. Fast, alternating strikes keep the pressure on."),
 		TEXT("A hammer graft. Heavy swings finish in a downward slam."),
 		TEXT("A spear graft. Controlled thrusts keep enemies at a distance.") };
-	const FLinearColor Edge(.21f, .17f, .12f);
-	const FLinearColor Panel(.016f, .014f, .013f);
+	const FLinearColor MenuEdge(.21f, .17f, .12f);
+	const FLinearColor MenuPanel(.016f, .014f, .013f);
 	const FName PauseSource(TEXT("FormMenu"));
 	TWeakObjectPtr<UDevourFormMenu> ActiveMenu;
 
@@ -284,7 +284,7 @@ void UDevourFormMenu::BindPage()
 	if (FrameColors.Num() != 4)
 	{
 		FrameColors.Reset();
-		for (UBorder* Mark : FormMarks) FrameColors.Add(Mark ? Mark->GetBrushColor() : Edge);
+		for (UBorder* Mark : FormMarks) FrameColors.Add(Mark ? Mark->GetBrushColor() : MenuEdge);
 	}
 	Turntable = Cast<UDevourFormTurntable>(WidgetTree->FindWidget(TEXT("ArsenalTurntable")));
 	FormTitle = Cast<UTextBlock>(WidgetTree->FindWidget(TEXT("ArsenalFormTitle")));
@@ -418,7 +418,7 @@ bool UDevourFormMenu::InstallDesignerLayout(UObject* BlueprintAsset)
 	}
 	if (UBorder* Frame = Cast<UBorder>(Blueprint->WidgetTree->FindWidget(TEXT("ArsenalSkillPopup")))) Frame->SetVisibility(ESlateVisibility::Visible);
 	for (int32 I = 0; I < 4; ++I)
-		if (UBorder* Mark = Cast<UBorder>(Blueprint->WidgetTree->FindWidget(*FString::Printf(TEXT("ArsenalForm%dFrame"), I)))) Mark->SetBrushColor(Edge);
+		if (UBorder* Mark = Cast<UBorder>(Blueprint->WidgetTree->FindWidget(*FString::Printf(TEXT("ArsenalForm%dFrame"), I)))) Mark->SetBrushColor(MenuEdge);
 	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
 	return true;
 #else
@@ -451,17 +451,17 @@ void UDevourFormMenu::BuildPage()
 	UButton* Close = Button(WidgetTree, TEXT("ArsenalClose"), TEXT("ESC  /  RETURN"));
 	Close->OnClicked.AddDynamic(this, &UDevourFormMenu::CloseMenu);
 	Place(Canvas, Close, 1340, 65, 200, 42);
-	Place(Canvas, Border(WidgetTree, TEXT("ArsenalDivider"), Edge), 60, 144, 1480, 1);
+	Place(Canvas, Border(WidgetTree, TEXT("ArsenalDivider"), MenuEdge), 60, 144, 1480, 1);
 	Place(Canvas, Text(WidgetTree, TEXT("FormsHeading"), TEXT("WEAPON FORMS"), 14, DevourUI::Muted), 60, 182, 290, 30);
 
 	for (int32 I = 0; I < 4; ++I)
 	{
 		const FString Prefix = FString::Printf(TEXT("ArsenalForm%d"), I);
-		UBorder* Mark = Border(WidgetTree, Prefix + TEXT("Frame"), Edge, FMargin(1));
+		UBorder* Mark = Border(WidgetTree, Prefix + TEXT("Frame"), MenuEdge, FMargin(1));
 		FormMarks.Add(Mark);
 		UButton* Choice = Button(WidgetTree, Prefix, TEXT(""));
 		Choice->ClearChildren();
-		UBorder* Inner = Border(WidgetTree, Prefix + TEXT("Inner"), Panel, FMargin(18, 14));
+		UBorder* Inner = Border(WidgetTree, Prefix + TEXT("Inner"), MenuPanel, FMargin(18, 14));
 		Inner->SetVisibility(ESlateVisibility::HitTestInvisible);
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
 		UImage* Icon = WidgetTree->ConstructWidget<UImage>();
@@ -489,7 +489,7 @@ void UDevourFormMenu::BuildPage()
 	}
 	Place(Canvas, Text(WidgetTree, TEXT("FormInspectHint"), TEXT("Inspect every form.\nUnlocks are earned by devouring elites."), 13, DevourUI::Muted), 66, 738, 275, 65);
 
-	UBorder* PreviewFrame = Border(WidgetTree, TEXT("ArsenalPreviewFrame"), Edge, FMargin(1));
+	UBorder* PreviewFrame = Border(WidgetTree, TEXT("ArsenalPreviewFrame"), MenuEdge, FMargin(1));
 	UBorder* PreviewBlack = Border(WidgetTree, TEXT("ArsenalPreviewBlack"), FLinearColor::Black);
 	PreviewFrame->AddChild(PreviewBlack);
 	Turntable = WidgetTree->ConstructWidget<UDevourFormTurntable>(UDevourFormTurntable::StaticClass(), TEXT("ArsenalTurntable"));
@@ -524,7 +524,7 @@ void UDevourFormMenu::BuildPage()
 		LabelsSlot->SetPadding(FMargin(15, 9, 0, 0));
 		LabelsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		Labels->AddChildToVerticalBox(Text(WidgetTree, Prefix + TEXT("Title"), DevourSkills::Name(I), 21));
-		const TCHAR* Descriptions[] = { TEXT("Reach & damage"), TEXT("Dash, speed & lifesteal"), TEXT("Charged ground slam"), TEXT("Radial knockback") };
+		const TCHAR* Descriptions[] = { TEXT("Reach & damage"), TEXT("Dash, speed & lifesteal"), TEXT("Heavy ground slam"), TEXT("Radial knockback") };
 		Labels->AddChildToVerticalBox(Text(WidgetTree, Prefix + TEXT("Subtitle"), Descriptions[I], 12, DevourUI::Muted));
 		Row->SetVisibility(ESlateVisibility::HitTestInvisible);
 		UButtonSlot* SkillSlot = CastChecked<UButtonSlot>(Choice->AddChild(Row));
@@ -543,10 +543,10 @@ void UDevourFormMenu::BuildPage()
 	}
 	Place(Canvas, Text(WidgetTree, TEXT("HoverHint"), TEXT("Hover a power to preview it.\nClick to keep the preview open."), 13, DevourUI::Muted), 1146, 550, 380, 64);
 	Place(Canvas, Text(WidgetTree, TEXT("IndependentPowerHint"), TEXT("Learned powers work with any weapon form."), 12, DevourUI::Muted), 1146, 852, 390, 35);
-	Popup = Border(WidgetTree, TEXT("ArsenalSkillPopup"), Edge, FMargin(1));
+	Popup = Border(WidgetTree, TEXT("ArsenalSkillPopup"), MenuEdge, FMargin(1));
 	UCanvasPanel* PopupCanvas = WidgetTree->ConstructWidget<UCanvasPanel>();
 	Popup->AddChild(PopupCanvas);
-	Place(PopupCanvas, Border(WidgetTree, TEXT("SkillPopupBackground"), Panel), 0, 0, 398, 306);
+	Place(PopupCanvas, Border(WidgetTree, TEXT("SkillPopupBackground"), MenuPanel), 0, 0, 398, 306);
 	VideoImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("ArsenalSkillVideo"));
 	VideoImage->SetBrush(DevourUI::ImageBrush(TEXT("T_Lore_Backdrop"), FVector2D(398, 224)));
 	VideoImage->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -634,7 +634,7 @@ void UDevourFormMenu::RefreshSelection()
 			FormMarks[I]->SetBrush(Art);
 			FormMarks[I]->SetBrushColor(FLinearColor::White);
 		}
-		else FormMarks[I]->SetBrushColor(I == Selected ? Accent : FrameColors.IsValidIndex(I) ? FrameColors[I] : Edge);
+		else FormMarks[I]->SetBrushColor(I == Selected ? Accent : FrameColors.IsValidIndex(I) ? FrameColors[I] : MenuEdge);
 	}
 	const bool bUnlocked = Player && Player->GetForms()->IsFormUnlocked(DevourSkills::Form(Selected));
 	const bool bEquipped = Player && Player->GetForms()->GetForm() == DevourSkills::Form(Selected);
@@ -722,7 +722,7 @@ void UDevourFormMenu::PreviewSkill(int32 Index)
 	if (Index == INDEX_NONE) return;
 	SkillTitle->SetText(FText::FromString(FString::Printf(TEXT("%s  %s"), DevourSkills::Name(Index), *SkillRankText(Index, false))));
 	SkillTitle->SetColorAndOpacity(DevourSkills::Color(Index));
-	const TCHAR* Details[] = { TEXT("Empowers swings with greater reach and damage."), TEXT("Dash forward, then gain attack speed and lifesteal."), TEXT("Charge, then crush the area in front of you."), TEXT("Push nearby enemies away with a radial shockwave.") };
+	const TCHAR* Details[] = { TEXT("Empowers swings with greater reach and damage."), TEXT("Dash forward, then gain attack speed and lifesteal."), TEXT("Slam the ground and crush everything in front of you."), TEXT("Push nearby enemies away with a radial shockwave.") };
 	SkillDescription->SetText(FText::FromString(Details[Index]));
 	const bool bUnlocked = Player && Player->GetAberrations()->IsAberrationUnlocked(DevourSkills::Power(Index));
 	SkillEquipButton->SetIsEnabled(bUnlocked);

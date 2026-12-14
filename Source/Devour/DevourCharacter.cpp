@@ -11,6 +11,7 @@
 #include "UI/DevourPauseMenu.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -83,7 +84,8 @@ ADevourCharacter::ADevourCharacter(const FObjectInitializer& ObjectInitializer)
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.0f;
+	// long arm so the player reads small. the fov slider overrides it, see ApplyCameraSettings
+	CameraBoom->TargetArmLength = 600.0f;
 	CameraBoom->bUsePawnControlRotation = true;
 
 	// Create a follow camera
@@ -399,6 +401,15 @@ void ADevourCharacter::NotifyControllerChanged()
 			Subsystem->AddMappingContext(AttackMappingContext, 1);
 		}
 
+		// keep the view looking down, mouse look can't flatten it back out
+		if (PC->PlayerCameraManager)
+		{
+			PC->PlayerCameraManager->ViewPitchMin = -55.0f;
+			PC->PlayerCameraManager->ViewPitchMax = -20.0f;
+			PC->SetControlRotation(FRotator(-35.0f, PC->GetControlRotation().Yaw, 0.0f));
+		}
+		ApplyCameraSettings();
+
 		if (!FormHUD && PC->IsLocalController())
 		{
 			FormHUD = CreateWidget<UDevourFormHUD>(PC, UDevourFormHUD::StaticClass());
@@ -408,6 +419,28 @@ void ADevourCharacter::NotifyControllerChanged()
 			FormHUD->InitForProgression(Progression);
 			FormHUD->InitForDevour(this);
 		}
+	}
+}
+
+void ADevourCharacter::ApplyCameraSettings()
+{
+	const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance());
+	if (!GI)
+	{
+		return;
+	}
+	CameraBoom->TargetArmLength = GI->CameraDistance;
+	// lift the camera so the player sits low in frame, less dead floor under them.
+	// grows faster than the distance so the feet stay put on screen at any fov. shake adds on top
+	BaseCameraOffset = FVector(0.0f, 0.0f, GI->CameraHeight * (GI->CameraDistance * CameraLiftRatio - CameraLiftTrim));
+	CameraBoom->SocketOffset = BaseCameraOffset;
+
+	// nothing ticks under the pause menu, so push the camera by hand or the slider looks dead
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (GetWorld()->IsPaused() && PC && PC->PlayerCameraManager)
+	{
+		CameraBoom->TickComponent(0.0f, LEVELTICK_All, nullptr);
+		PC->PlayerCameraManager->UpdateCamera(0.0f);
 	}
 }
 
@@ -903,10 +936,9 @@ void ADevourCharacter::DoSelectForm(EDevourForm NewForm)
 	{
 		return;
 	}
-	// a cooldown that outlasts the buffer is refused out loud, and leaves a buffered attack or roll alone
+	// a cooldown that outlasts the buffer is only flashed on the hud, and leaves a buffered attack or roll alone
 	if (Forms->GetSwitchCooldownRemaining() > InputBufferTime)
 	{
-		DevourAudio::Play2D(this, DevourAudio::ESound::DevourDenied);
 		if (FormHUD)
 		{
 			FormHUD->FlashFormCooldown();

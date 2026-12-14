@@ -66,6 +66,8 @@ namespace
 		P.Health = 1.3f;
 		P.Damage = 0.85f;
 		P.Speed = 0.8f;
+		// the elite pokes more often than other elites
+		P.EliteAttackSpeed = 1.4f;
 		P.bGuard = true;
 		P.Knockback = 700.0f;
 		P.Special = MakeSpecial(1.2f, 0.9f, -1.0f, 0.7f, 1.5f, 5.0f);

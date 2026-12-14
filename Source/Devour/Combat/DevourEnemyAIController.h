@@ -25,7 +25,7 @@ class ADevourEnemyAIController : public AAIController
 
 public:
 
-	ADevourEnemyAIController();
+	ADevourEnemyAIController(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	UFUNCTION(BlueprintPure, Category = "AI")
 	EDevourAIState GetState() const { return State; }
@@ -53,6 +53,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AI|Debug")
 	bool bDebugAI = false;
 
+	/** chasers take their own spot on rings around the player instead of all walking at them */
+	bool bSurround = true;
+
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;
 
@@ -71,6 +74,21 @@ private:
 
 	// where a bulwark should stand to cover its nearest ally. false when it has none to cover
 	bool FindCoverPosition(const ADevourEnemy* Enemy, const AActor* Target, FVector& OutPosition) const;
+
+	// walk to or hold a spot around the player. false when there's none to take, so just chase
+	bool Surround(ADevourEnemy* Enemy, const AActor* Target);
+	// keep the current spot, or take a better one. OutSpot is where it is on the navmesh
+	bool ClaimSpot(const ADevourEnemy* Enemy, const AActor* Target, FVector& OutSpot);
+	// navmesh point for a ring position. false if it's off the mesh or walled off from the player
+	bool FindRingPoint(const FVector& Center, float AngleDeg, float Radius, FVector& OutPoint) const;
+
+	int32 Spot = INDEX_NONE;
+	// a spot we couldn't reach, leave it alone for a bit
+	int32 SkippedSpot = INDEX_NONE;
+	double SkipSpotUntil = 0.0;
+	double NextSpotTime = 0.0;
+	double NextSpotCheck = 0.0;
+	FVector LastSpotPos = FVector::ZeroVector;
 
 	TWeakObjectPtr<class ADevourWaveDirector> Director;
 	bool bDirectorSearched = false;

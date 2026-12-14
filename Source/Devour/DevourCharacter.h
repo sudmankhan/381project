@@ -109,6 +109,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Melee")
 	bool bLockMovementWhileAttacking = true;
 
+	/** camera lift is distance * ratio - trim. raise the ratio to put the player lower on screen */
+	UPROPERTY(EditAnywhere, Category="Camera")
+	float CameraLiftRatio = 0.34f;
+
+	UPROPERTY(EditAnywhere, Category="Camera")
+	float CameraLiftTrim = 60.0f;
+
 	UFUNCTION()
 	void HandleAttackStarted();
 
@@ -528,6 +535,9 @@ public:
 
 	/** makes the roll ready now, or as soon as the current one ends. bulwark's switch passive */
 	void RefreshRollCooldown();
+
+	/** reads the camera settings into the boom. safe to call while paused */
+	void ApplyCameraSettings();
 
 public:
 

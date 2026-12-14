@@ -19,7 +19,6 @@
   { "name": "A_Form_Switch", "pri": "P1", "count": 1, "duration": 1.5, "loop": false, "prompt": "bones shifting and reshaping under skin, wet cloth, a short exhale, creepy body horror" },
   { "name": "A_Devour_Loop", "pri": "P1", "count": 1, "duration": 6, "loop": true, "prompt": "a creature slowly chewing and tearing flesh, wet, a low guttural throat drone underneath, seamless loop" },
   { "name": "A_Devour_Complete", "pri": "P1", "count": 1, "duration": 3, "loop": false, "prompt": "a deep gulp, a bone cracking, a long satisfied exhale, a tiny muffled scream inside the swallow, low sub rumble" },
-  { "name": "A_Devour_Denied", "pri": "P2", "count": 1, "duration": 1, "loop": false, "prompt": "a dull heavy chain clank, rejected, dry, short" },
 
   { "name": "A_Enemy_Spawn", "pri": "P1", "count": 1, "duration": 2, "loop": false, "prompt": "a dead body unfolding and rising, dry bones cracking, then a rasping gasp, horror" },
   { "name": "A_Enemy_Swing_01", "pri": "P1", "count": 1, "duration": 1, "loop": false, "prompt": "a crude heavy weapon or claw swing whoosh, fast, aggressive, dry" },

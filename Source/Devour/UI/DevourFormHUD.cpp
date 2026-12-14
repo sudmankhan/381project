@@ -97,6 +97,21 @@ namespace
 		return Bar;
 	}
 
+	// the grey overlay on a card, it sinks toward the bottom edge as a cooldown runs out
+	UProgressBar* DrainShade(UWidgetTree* Tree, FName Name)
+	{
+		UProgressBar* Shade = Tree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), Name);
+		FSlateBrush Nothing;
+		Nothing.DrawAs = ESlateBrushDrawType::NoDrawType;
+		Shade->SetWidgetStyle(FProgressBarStyle().SetBackgroundImage(Nothing).SetFillImage(FSlateColorBrush(FLinearColor::White)));
+		Shade->SetBarFillType(EProgressBarFillType::BottomToTop);
+		Shade->SetBarFillStyle(EProgressBarFillStyle::Mask);
+		Shade->SetBorderPadding(FVector2D::ZeroVector);
+		Shade->SetFillColorAndOpacity(CooldownGrey);
+		Shade->SetPercent(0.0f);
+		return Shade;
+	}
+
 	// a lore frame around the content, or the old flat panel when the art is missing
 	UBorder* Framed(UWidgetTree* Tree, FName Name, const TCHAR* Art, const FMargin& Slice, FMargin Padding)
 	{
@@ -273,15 +288,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			UOverlaySlot* CardSlot = Stack->AddChildToOverlay(Card);
 			CardSlot->SetHorizontalAlignment(HAlign_Fill);
 			CardSlot->SetVerticalAlignment(VAlign_Fill);
-			UProgressBar* Shade = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), *FString::Printf(TEXT("FormShade%d"), Number));
-			FSlateBrush Nothing;
-			Nothing.DrawAs = ESlateBrushDrawType::NoDrawType;
-			Shade->SetWidgetStyle(FProgressBarStyle().SetBackgroundImage(Nothing).SetFillImage(FSlateColorBrush(FLinearColor::White)));
-			Shade->SetBarFillType(EProgressBarFillType::BottomToTop);
-			Shade->SetBarFillStyle(EProgressBarFillStyle::Mask);
-			Shade->SetBorderPadding(FVector2D::ZeroVector);
-			Shade->SetFillColorAndOpacity(CooldownGrey);
-			Shade->SetPercent(0.0f);
+			UProgressBar* Shade = DrainShade(WidgetTree, *FString::Printf(TEXT("FormShade%d"), Number));
 			FormShades.Add(Shade);
 			UOverlaySlot* ShadeSlot = Stack->AddChildToOverlay(Shade);
 			ShadeSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -289,6 +296,32 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			ShadeSlot->SetPadding(FMargin(3));
 			Row->AddChildToHorizontalBox(Sized(WidgetTree, Stack, 128, 136))->SetPadding(FMargin(3, 0));
 		}
+
+		// dodge sits left of the form row, clear of a raised first card. same frame and drain as the forms
+		UOverlay* Dodge = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("DodgeSlot"));
+		UBorder* DodgeCard = Framed(WidgetTree, TEXT("DodgeCard"), TEXT("T_HUD_FormCard_Inactive"), FormSlice, FMargin(8, 9));
+		UVerticalBox* DodgeColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+		DodgeCard->SetContent(DodgeColumn);
+		DodgeColumn->AddChildToVerticalBox(Text(WidgetTree, NAME_None, TEXT("[L-SHIFT]"), 11, MutedColor))
+			->SetHorizontalAlignment(HAlign_Center);
+		DodgeIcon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("DodgeIcon"));
+		DodgeIcon->SetBrush(DevourUI::ImageBrush(TEXT("Hud/T_Icon_Dodge"), FVector2D(58.0f)));
+		UVerticalBoxSlot* DodgeIconSlot = DodgeColumn->AddChildToVerticalBox(Sized(WidgetTree, DodgeIcon, 58, 58));
+		DodgeIconSlot->SetHorizontalAlignment(HAlign_Center);
+		DodgeIconSlot->SetPadding(FMargin(0, 3, 0, 0));
+		DodgeLabel = Text(WidgetTree, TEXT("DodgeLabel"), TEXT(""), 14);
+		UVerticalBoxSlot* DodgeLabelSlot = DodgeColumn->AddChildToVerticalBox(DodgeLabel);
+		DodgeLabelSlot->SetHorizontalAlignment(HAlign_Center);
+		DodgeLabelSlot->SetPadding(FMargin(0, 4, 0, 0));
+		UOverlaySlot* DodgeCardSlot = Dodge->AddChildToOverlay(DodgeCard);
+		DodgeCardSlot->SetHorizontalAlignment(HAlign_Fill);
+		DodgeCardSlot->SetVerticalAlignment(VAlign_Fill);
+		DodgeShade = DrainShade(WidgetTree, TEXT("DodgeShade"));
+		UOverlaySlot* DodgeShadeSlot = Dodge->AddChildToOverlay(DodgeShade);
+		DodgeShadeSlot->SetHorizontalAlignment(HAlign_Fill);
+		DodgeShadeSlot->SetVerticalAlignment(VAlign_Fill);
+		DodgeShadeSlot->SetPadding(FMargin(3));
+		At(Root, Sized(WidgetTree, Dodge, 100, 136), FVector2D(.5f, 1), FVector2D(1, 1), FVector2D(-286, -28));
 
 		// sits just clear of the raised active card
 		PassiveLabel = Text(WidgetTree, TEXT("PassiveLabel"), TEXT(""), 14);
@@ -333,6 +366,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 	}
 	Refresh();
 	RefreshHealth();
+	RefreshDodge();
 	RefreshAberration();
 	return Super::RebuildWidget();
 }
@@ -372,6 +406,7 @@ void UDevourFormHUD::InitForDevour(ADevourCharacter* InCharacter)
 void UDevourFormHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
+	RefreshDodge();
 	RefreshHealth();
 	RefreshAberration();
 	RefreshWave();
@@ -407,6 +442,27 @@ void UDevourFormHUD::RefreshFormCooldown(float DeltaTime)
 		// a refused press turns the overlay red for a moment
 		FormShades[Index]->SetFillColorAndOpacity(ShiftFlashLeft > 0.0f ? CooldownRefused : CooldownGrey);
 	}
+}
+
+void UDevourFormHUD::RefreshDodge()
+{
+	if (!Devourer || !DodgeShade || !DodgeIcon || !DodgeLabel)
+	{
+		return;
+	}
+
+	// the cooldown only starts once the roll ends, so the roll itself counts as not ready
+	const bool bRolling = Devourer->IsRolling();
+	const float Remaining = Devourer->GetRollCooldownRemaining();
+	DodgePeak = Remaining > 0.0f ? FMath::Max(DodgePeak, Remaining) : 0.0f;
+	const bool bReady = !bRolling && Remaining <= 0.0f;
+
+	DodgeShade->SetPercent(bRolling ? 1.0f : Remaining / FMath::Max(DodgePeak, 0.01f));
+	DodgeIcon->SetColorAndOpacity(bReady ? DevourUI::Bone : LockedArtColor);
+	DodgeLabel->SetText(bReady ? NSLOCTEXT("DevourHUD", "DodgeReady", "Ready")
+		: bRolling ? NSLOCTEXT("DevourHUD", "DodgeRolling", "Dodge")
+		: FText::FromString(FString::Printf(TEXT("%.1fs"), Remaining)));
+	DodgeLabel->SetColorAndOpacity(FSlateColor(bReady ? ActiveColor : MutedColor));
 }
 
 void UDevourFormHUD::RefreshDevour(float DeltaTime)
@@ -632,7 +688,20 @@ void UDevourFormHUD::RefreshWave()
 	{
 	case EDevourWaveState::Completed: Text = TEXT("All waves cleared!"); break;
 	case EDevourWaveState::Defeated: Text = TEXT("Defeated"); break;
-	case EDevourWaveState::AwaitingDevour: Text = TEXT("Devour the elite (hold E) or skip it (F) to continue"); break;
+	case EDevourWaveState::AwaitingDevour:
+		Text = TEXT("Devour the elite (hold E) or skip it (F) to continue");
+		// the crypt is dark and a body on the floor is easy to lose, so say which way it is
+		if (const ADevourEnemy* Corpse = Waves->GetGateCorpse(); Corpse && Devourer && GetOwningPlayer())
+		{
+			const FVector To = Corpse->GetActorLocation() - Devourer->GetActorLocation();
+			if (To.Size() > 250.0f)
+			{
+				const float Angle = FMath::FindDeltaAngleDegrees(GetOwningPlayer()->GetControlRotation().Yaw, To.Rotation().Yaw);
+				const TCHAR* Way = FMath::Abs(Angle) < 45.0f ? TEXT("ahead") : FMath::Abs(Angle) > 135.0f ? TEXT("behind you") : Angle > 0.0f ? TEXT("to your right") : TEXT("to your left");
+				Text += FString::Printf(TEXT("   |   body %.0fm %s"), To.Size() / 100.0f, Way);
+			}
+		}
+		break;
 	case EDevourWaveState::SpawnBlocked: Text = TEXT("Wave paused: enemy spawn locations blocked"); break;
 	case EDevourWaveState::BetweenWaves:
 		Text = FString::Printf(TEXT("Wave %d cleared! Next wave in %.0fs"), Waves->GetCurrentWave(), FMath::CeilToFloat(Waves->GetNextWaveTimeRemaining()));

@@ -28,6 +28,7 @@ namespace
 		float MinInterval;     // seconds, stops a rapid event from machine-gunning the same sound
 		bool b2D;              // flat (UI, the player's own body, whole-screen events) or placed in the world
 		bool bMusic = false;   // follows the music slider instead of the effects slider (the ambient layers)
+		float StartTime = 0.0f; // seconds skipped, for a file whose hit comes later than the game's
 	};
 
 	constexpr FSoundRow Rows[] = {
@@ -43,14 +44,14 @@ namespace
 
 		{ ESound::AberCleave,       TEXT("A_Aber_Cleave"),        0.95f, 0.96f, 1.04f, 0.10f, false },
 		{ ESound::AberFeast,        TEXT("A_Aber_Feast"),         0.95f, 0.96f, 1.04f, 0.10f, false },
-		{ ESound::AberQuake,        TEXT("A_Aber_Quake"),         1.00f, 0.96f, 1.04f, 0.10f, false },
+		// the file builds for almost 2s, quake lands after 0.3
+		{ ESound::AberQuake,        TEXT("A_Aber_Quake"),         1.00f, 0.96f, 1.04f, 0.10f, false, false, 1.5f },
 		{ ESound::AberCarapace,     TEXT("A_Aber_Carapace"),      0.95f, 0.96f, 1.04f, 0.10f, false },
 		{ ESound::AberEquip,        TEXT("A_Aber_Equip"),         0.80f, 0.97f, 1.03f, 0.10f, true  },
 		{ ESound::FormSwitch,       TEXT("A_Form_Switch"),        0.80f, 0.97f, 1.03f, 0.10f, true  },
 
 		{ ESound::DevourLoop,       TEXT("A_Devour_Loop"),        0.85f, 1.00f, 1.00f, 0.00f, false },
 		{ ESound::DevourComplete,   TEXT("A_Devour_Complete"),    1.00f, 1.00f, 1.00f, 0.20f, true  },
-		{ ESound::DevourDenied,     TEXT("A_Devour_Denied"),      0.70f, 0.96f, 1.04f, 0.40f, true  },
 
 		{ ESound::EnemySpawn,       TEXT("A_Enemy_Spawn"),        0.85f, 0.88f, 1.08f, 0.10f, false },
 		{ ESound::EnemySwing,       TEXT("A_Enemy_Swing"),        0.80f, 0.90f, 1.10f, 0.08f, false },
@@ -137,7 +138,7 @@ namespace
 	{
 		if (Sound <= ESound::PlayerDeath) return TEXT("Player");
 		if (Sound <= ESound::FormSwitch) return TEXT("Aberrations and forms");
-		if (Sound <= ESound::DevourDenied) return TEXT("Devour");
+		if (Sound <= ESound::DevourComplete) return TEXT("Devour");
 		if (Sound <= ESound::EnemyDeath) return TEXT("Enemies");
 		if (Sound <= ESound::BossDeath) return TEXT("Boss");
 		if (Sound <= ESound::ExitOpen) return TEXT("World");
@@ -208,11 +209,11 @@ namespace DevourAudio
 		const float Pitch = FMath::FRandRange(Row.PitchMin, Row.PitchMax);
 		if (Row.b2D)
 		{
-			UGameplayStatics::PlaySound2D(WorldContext, Asset, Volume, Pitch);
+			UGameplayStatics::PlaySound2D(WorldContext, Asset, Volume, Pitch, Row.StartTime);
 		}
 		else
 		{
-			UGameplayStatics::PlaySoundAtLocation(WorldContext, Asset, Location, FRotator::ZeroRotator, Volume, Pitch, 0.0f, Table->GetAttenuation(IsFar(Sound)));
+			UGameplayStatics::PlaySoundAtLocation(WorldContext, Asset, Location, FRotator::ZeroRotator, Volume, Pitch, Row.StartTime, Table->GetAttenuation(IsFar(Sound)));
 		}
 	}
 

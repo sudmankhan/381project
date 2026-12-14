@@ -97,7 +97,7 @@ bool UDevourTutorialCard::GetContent(EDevourForm Order, FContent& Out)
 		Out.Kicker = Kicker;
 		Out.Power = LOCTEXT("QuakePower", "Quake");
 		Out.OrderName = LOCTEXT("MaulerOrder", "Taken from the Mauler. Press [3] to switch to this form.");
-		Out.Body = LOCTEXT("QuakeBody", "A heavy ground slam. You slow down while it charges, then everything in the strip in front of you is crushed.");
+		Out.Body = LOCTEXT("QuakeBody", "A heavy ground slam. After a brief windup, everything in the strip in front of you is crushed.");
 		Out.Controls = LOCTEXT("QuakeControls", "RMB: use the power.");
 		return true;
 	case EDevourForm::Bulwark:

@@ -177,7 +177,9 @@ void UDevourSkillPreview::Advance(float DeltaSeconds)
 	const float Step = FMath::Min(Accumulator, .0667f);
 	Accumulator = 0;
 	Age += Step;
-	if (Age > (Index == 2 ? 6.0f : 4.5f)) ResetActors();
+	// quake loops long enough to show the whole cast and the swings after it
+	const float QuakeCast = Player->GetAberrations()->Quake.ChannelTime;
+	if (Age > (Index == 2 ? FMath::Max(4.5f, QuakeCast + 3.0f) : 4.5f)) ResetActors();
 	if (!bActivated && Age >= .65f)
 	{
 		if (Index == 1)
@@ -189,8 +191,10 @@ void UDevourSkillPreview::Advance(float DeltaSeconds)
 		}
 		bActivated = Player->GetAberrations()->TryActivate();
 		if (bActivated && Index == 1) NextAttack = Age + FMath::Max(Player->GetAberrations()->Feast.DashDuration, .05f) + .15f;
+		// let the slam land and read before swinging again
+		if (bActivated && Index == 2) NextAttack = Age + QuakeCast + .35f;
 	}
-	if (Age >= NextAttack && (Index != 2 || Age > 3.4f))
+	if (Age >= NextAttack)
 	{
 		Player->GetMelee()->TryAttack();
 		NextAttack = Age + .22f;

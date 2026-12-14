@@ -9,6 +9,7 @@
 #include "Audio/DevourAudio.h"
 #include "UI/DevourLoreCard.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -201,7 +202,8 @@ void UDevourWaveComponent::SpawnNextEnemy()
 	TrackEnemy(Enemy);
 	--PendingSpawns;
 	FailedSpawnAttempts = 0;
-	Enemy->FinishSpawning(Enemy->GetActorTransform());
+	// the transform it was spawned with. the actor's current one already has the elite scale, which would apply twice
+	Enemy->FinishSpawning(Spawn.Transform);
 	DevourAudio::PlayFrom(Enemy, DevourAudio::ESound::EnemySpawn);
 	if (Spawn.Tier == EDevourEnemyTier::Elite)
 	{
@@ -276,8 +278,14 @@ void UDevourWaveComponent::CheckWaveCleared()
 	if (!GateEnemies.IsEmpty())
 	{
 		State = EDevourWaveState::AwaitingDevour;
+		// the corpse can end up somewhere nobody can get to, and the level would stall on it
+		if (!GetWorld()->GetTimerManager().IsTimerActive(CorpseTimer))
+		{
+			GetWorld()->GetTimerManager().SetTimer(CorpseTimer, this, &UDevourWaveComponent::PullGateCorpse, FMath::Max(CorpsePullDelay, 1.0f), true);
+		}
 		return;
 	}
+	GetWorld()->GetTimerManager().ClearTimer(CorpseTimer);
 	// wave is really over, enemies get tougher from here
 	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
 	{
@@ -315,9 +323,52 @@ void UDevourWaveComponent::CheckWaveCleared()
 	}
 }
 
+ADevourEnemy* UDevourWaveComponent::GetGateCorpse() const
+{
+	for (ADevourEnemy* Enemy : GateEnemies)
+	{
+		if (Enemy && Enemy->IsDevourable()) return Enemy;
+	}
+	return nullptr;
+}
+
+void UDevourWaveComponent::PullGateCorpse()
+{
+	ADevourEnemy* Corpse = GetGateCorpse();
+	const ACharacter* Player = UGameplayStatics::GetPlayerCharacter(this, 0);
+	// already within reach, leave it where it is
+	if (!Corpse || !Player || FVector::Dist(Corpse->GetActorLocation(), Player->GetActorLocation()) <= 180.0f) return;
+
+	// just in front of the player, or right on them if a wall is in the way
+	FVector Spot = Player->GetActorLocation();
+	const FVector Ahead = Spot + Player->GetActorForwardVector() * 120.0f;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(DevourCorpsePull), false, Player);
+	Query.AddIgnoredActor(Corpse);
+	if (!GetWorld()->LineTraceTestByChannel(Spot, Ahead, ECC_Visibility, Query))
+	{
+		Spot = Ahead;
+	}
+	// the elite's capsule is a different height, keep its feet on the floor
+	Spot.Z += Corpse->GetSimpleCollisionHalfHeight() - Player->GetSimpleCollisionHalfHeight();
+
+	// a ragdoll lives wherever it flopped, not where the capsule is. cut it loose so it only moves once,
+	// and set the bottom of the body on the floor or it lands underneath
+	USkeletalMeshComponent* Body = Corpse->GetMesh();
+	if (Body->GetPhysicsAsset() && Body->IsSimulatingPhysics())
+	{
+		Body->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+		const FBoxSphereBounds Bounds = Body->Bounds;
+		const float FloorZ = Spot.Z - Corpse->GetSimpleCollisionHalfHeight();
+		const FVector Delta(Spot.X - Bounds.Origin.X, Spot.Y - Bounds.Origin.Y, FloorZ + Bounds.BoxExtent.Z - Bounds.Origin.Z);
+		Body->AddWorldOffset(Delta, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	Corpse->SetActorLocation(Spot, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
 void UDevourWaveComponent::PlayerDied(UDevourHealthComponent* Health, AActor* Killer)
 {
 	State = EDevourWaveState::Defeated;
+	GetWorld()->GetTimerManager().ClearTimer(CorpseTimer);
 	DevourAudio::StopLoop(GetOwner(), DevourAudio::ESound::AmbTension, 1.0f);
 	GetWorld()->GetTimerManager().ClearTimer(WaveTimer);
 	GetWorld()->GetTimerManager().ClearTimer(SpawnTimer);

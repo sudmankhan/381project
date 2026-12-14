@@ -85,7 +85,7 @@ public:
 	/** remembers the progression as it is right now. the game mode calls this when a level begins, before the player has earned anything in it */
 	void TakeLevelSnapshot();
 
-	// ---- settings the pause menu edits. in memory for now, Phase 7 saves them ----
+	// ---- settings the menus edit. in memory for now, Phase 7 saves them ----
 
 	/** 0 to 1, applied to the whole audio device so every sound follows it */
 	UPROPERTY(BlueprintReadWrite, Category = "Settings")
@@ -93,15 +93,31 @@ public:
 
 	/** 0 to 1, the sfx helpers multiply by this */
 	UPROPERTY(BlueprintReadWrite, Category = "Settings")
-	float SfxVolume = 1.0f;
+	float SfxVolume = 0.52f;
 
 	/** 0 to 1, the music player multiplies by this */
 	UPROPERTY(BlueprintReadWrite, Category = "Settings")
-	float MusicVolume = 0.7f;
+	float MusicVolume = 0.78f;
 
 	/** multiplies look input. 1 is the default feel */
 	UPROPERTY(BlueprintReadWrite, Category = "Settings", meta = (ClampMin = 0.1, ClampMax = 3))
 	float MouseSensitivity = 1.0f;
+
+	/** how far back the camera sits, the menu calls it fov */
+	UPROPERTY(BlueprintReadWrite, Category = "Settings", meta = (ClampMin = 400, ClampMax = 800))
+	float CameraDistance = 500.0f;
+
+	/** how low the player sits on screen. 0 is centred, 1 is the full lift */
+	UPROPERTY(BlueprintReadWrite, Category = "Settings", meta = (ClampMin = 0, ClampMax = 1))
+	float CameraHeight = 0.45f;
+
+	/** floor shapes for the player's own powers */
+	UPROPERTY(BlueprintReadWrite, Category = "Settings")
+	bool bShowSelfRange = true;
+
+	/** floor shapes warning of enemy and boss attacks */
+	UPROPERTY(BlueprintReadWrite, Category = "Settings")
+	bool bShowEnemyRange = true;
 
 	/** pushes the master volume to the audio device. call after changing it, music and sfx are read when they play */
 	void ApplyAudioSettings();

@@ -4,11 +4,10 @@
 #include "Blueprint/UserWidget.h"
 #include "DevourPauseMenu.generated.h"
 
-class USlider;
 class UButton;
 class UTextBlock;
 
-// esc menu: resume, volume and mouse sliders, and a way back to the main menu. holds the "PauseMenu" pause source while open
+// esc menu: resume, the settings sliders, and a way back to the main menu. holds the "PauseMenu" pause source while open
 UCLASS()
 class UDevourPauseMenu : public UUserWidget
 {
@@ -51,32 +50,6 @@ private:
 
 	UFUNCTION()
 	void PlayClick();
-
-	UFUNCTION()
-	void OnMasterChanged(float Value);
-
-	UFUNCTION()
-	void OnSfxChanged(float Value);
-
-	UFUNCTION()
-	void OnMusicChanged(float Value);
-
-	UFUNCTION()
-	void OnSensitivityChanged(float Value);
-
-	USlider* AddSliderRow(class UVerticalBox* Column, const TCHAR* Label, float Value, float Min, float Max);
-
-	UPROPERTY(Transient)
-	TObjectPtr<USlider> MasterSlider;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USlider> SfxSlider;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USlider> MusicSlider;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USlider> SensitivitySlider;
 
 	bool bClosed = false;
 };

@@ -77,6 +77,17 @@ private:
 	float ShiftFlashLeft = 0.0f;
 	static constexpr float ShiftFlashDuration = 0.5f;
 
+	// dodge roll: counts down after a roll, gold when it's ready
+	void RefreshDodge();
+	UPROPERTY(Transient)
+	TObjectPtr<UProgressBar> DodgeShade;
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> DodgeIcon;
+	UPROPERTY(Transient)
+	TObjectPtr<UTextBlock> DodgeLabel;
+	// longest wait seen this cooldown, so the drain starts full without reading the setting
+	float DodgePeak = 0.0f;
+
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UImage>> AberrationArt;
 	UPROPERTY(Transient)

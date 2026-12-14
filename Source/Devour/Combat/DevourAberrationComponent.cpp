@@ -127,11 +127,6 @@ bool UDevourAberrationComponent::TryActivate()
 	const FDevourAberrationData* Data = GetEquippedData();
 	if (!Data || GetCooldownRemaining(Equipped) > 0.0f)
 	{
-		// pressed too early, a dull click so the player knows it was heard
-		if (Data && DevourAudio::Classify(Owner) == DevourAudio::EKind::Player)
-		{
-			DevourAudio::Play2D(this, DevourAudio::ESound::DevourDenied);
-		}
 		return false;
 	}
 
@@ -284,8 +279,8 @@ void UDevourAberrationComponent::DoQuake()
 
 	QuakeLength = Quake.Length + Quake.LengthPerRank * ActiveRank;
 	QuakeWidth = Quake.Width + Quake.WidthPerRank * ActiveRank;
-	QuakeDamageMult = Quake.DamageMultiplier + Quake.DamagePerRank * ActiveRank;
-	QuakeChannelTime = FMath::Max(Quake.ChannelTime - Quake.ChannelReductionPerRank * ActiveRank, 0.5f);
+	QuakeDamageMult = Quake.DamageMultiplier;
+	QuakeChannelTime = Quake.ChannelTime;
 
 	// box follows the owner and the camera yaw, tick keeps it (and the telegraph) current
 	UpdateQuakeBox();
@@ -431,6 +426,7 @@ void UDevourAberrationComponent::ResolveQuake()
 	// short red flash of the same footprint so the slam reads even on a whiff
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	SpawnParams.Owner = GetOwner();
 	if (ADevourGroundMarker* Impact = World->SpawnActor<ADevourGroundMarker>(QuakeOrigin, FRotator::ZeroRotator, SpawnParams))
 	{
 		Impact->Setup(EDevourMarkerShape::Box, FVector2D(QuakeLength, QuakeWidth), FLinearColor(1.0f, 0.15f, 0.05f, 0.7f), FLinearColor(1.0f, 0.15f, 0.05f, 0.0f), 0.35f);
@@ -485,6 +481,7 @@ void UDevourAberrationComponent::DoCarapace()
 	}
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	SpawnParams.Owner = GetOwner();
 	const FVector Ground = Owner->GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight - 3.0f);
 	if (ADevourGroundMarker* Wave = World->SpawnActor<ADevourGroundMarker>(Ground, FRotator::ZeroRotator, SpawnParams))
 	{

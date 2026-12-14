@@ -26,7 +26,7 @@ namespace DevourAudio
 	{
 		PlayerFoot, PlayerLand, PlayerRoll, PlayerSwing, PlayerSwingHeavy, HitFlesh, HitHeavy, PlayerHurt, PlayerDeath,
 		AberCleave, AberFeast, AberQuake, AberCarapace, AberEquip, FormSwitch,
-		DevourLoop, DevourComplete, DevourDenied,
+		DevourLoop, DevourComplete,
 		EnemySpawn, EnemySwing, EnemyHurt, EnemyDeath,
 		BossIntro, BossWindup, BossImpact, BossSpin, BossLaser, BossWalls, BossSummon, BossHurt, BossMaskShatter, BossEnrage, BossDeath,
 		WaveStart, WaveClear, ExitOpen,

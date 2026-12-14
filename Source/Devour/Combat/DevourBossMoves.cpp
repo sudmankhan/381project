@@ -261,6 +261,11 @@ void ADevourBoss::StartLaserSweep()
 		return;
 	}
 	ShowLabel(TEXT("LASER"), LaserDuration);
+	// from here the shape is the beam, not a warning
+	if (ADevourGroundMarker* Marker = LaserMarker.Get())
+	{
+		Marker->SetAlwaysVisible();
+	}
 	DevourAudio::StartLoop(this, DevourAudio::ESound::BossLaser);
 	GetWorldTimerManager().SetTimer(LaserTimer, this, &ADevourBoss::TickLaser, 0.05f, true);
 }

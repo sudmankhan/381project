@@ -16,6 +16,14 @@
 #include "GameFramework/RootMotionSource.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+	// matches the navmesh in the levels. wider bodies snag on door frames and beds
+	constexpr float NavAgentRadius = 35.0f;
+	// a regular mob's height. the taller elite bodies wedged under the arches of the doors
+	constexpr float MaxBodyHalfHeight = 96.0f;
+}
+
 ADevourEnemy::ADevourEnemy()
 {
 	// only a bulwark ticks, for its shield. everything else keeps ticking off
@@ -24,6 +32,8 @@ ADevourEnemy::ADevourEnemy()
 
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	// mobs walking up onto each other in a doorway end up perched on furniture, off the navmesh
+	GetCapsuleComponent()->CanCharacterStepUpOn = ECB_No;
 	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 
 	Health = CreateDefaultSubobject<UDevourHealthComponent>(TEXT("Health"));
@@ -126,6 +136,11 @@ void ADevourEnemy::ApplyClassProfile()
 
 	// regulars attack as often as their recovery allows, elites on a fixed interval
 	bPacedAuto = bElite;
+	if (bElite)
+	{
+		EliteAutoInterval /= Profile.EliteAttackSpeed;
+		Attack.RecoveryTime /= Profile.EliteAttackSpeed;
+	}
 	bGuard = Profile.bGuard;
 	// the lunge is the beast's gap-closing aberration, so like the special swing it is elite only
 	bLunge = bElite && Profile.bLunge;
@@ -140,6 +155,20 @@ void ADevourEnemy::BeginPlay()
 	ApplyClassProfile();
 
 	Super::BeginPlay();
+
+	// only the capsule shrinks, the mesh keeps its size. it takes hits too if it has a physics asset.
+	// done here because a wave spawn's final scale isn't known until it has finished spawning
+	if (bApplyClassProfile && !bPassive)
+	{
+		UCapsuleComponent* Body = GetCapsuleComponent();
+		const float Scale = Body->GetComponentScale().GetAbsMax();
+		const float OldHalfHeight = Body->GetUnscaledCapsuleHalfHeight();
+		const float HalfHeight = FMath::Min(OldHalfHeight, MaxBodyHalfHeight / Scale);
+		Body->SetCapsuleSize(NavAgentRadius / Scale, HalfHeight);
+		// the mesh hangs from the capsule's middle, keep its feet on the floor
+		GetMesh()->AddRelativeLocation(FVector(0.0f, 0.0f, OldHalfHeight - HalfHeight));
+		CacheInitialMeshOffset(GetMesh()->GetRelativeLocation(), GetMesh()->GetRelativeRotation());
+	}
 
 	if (bGuard)
 	{

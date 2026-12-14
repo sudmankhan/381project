@@ -33,6 +33,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** for a shape that is the attack itself, the range settings can't hide it */
+	void SetAlwaysVisible();
+
 	// what the floor is showing, the bot reads these like a player would
 	/** false for flashes that fade out after a hit */
 	bool IsWarning() const { return ColorTo.A > 0.01f; }
@@ -41,6 +44,11 @@ public:
 	float GetTimeLeft() const { return FMath::Max(0.0f, Duration - Age); }
 
 private:
+
+	// follows the self and enemy range settings, hiding is visual only
+	void ApplyVisibility();
+
+	bool bAlwaysVisible = false;
 
 	UPROPERTY(VisibleAnywhere)
 	TObjectPtr<UStaticMeshComponent> Mesh;

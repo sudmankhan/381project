@@ -28,6 +28,8 @@ struct FDevourEnemyClassProfile
 	float Radius = 1.0f;
 	float Windup = 1.0f;
 	float Recovery = 1.0f;
+	/** elite only, above 1 swings more often. shortens the auto interval and recovery, not the wind-up */
+	float EliteAttackSpeed = 1.0f;
 	/** absolute impulse in cm/s, replaces the enemy's own. only bulwark sets it, every other class stays 0 */
 	float Knockback = 0.0f;
 

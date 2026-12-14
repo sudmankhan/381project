@@ -70,6 +70,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves|Scaling", meta = (ClampMin = 1))
 	float EliteThreatScale = 1.3f;
 
+	/** how long the player gets to walk to a gate corpse before it gets dragged over to them */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves", meta = (ClampMin = "1", Units = "s"))
+	float CorpsePullDelay = 15.0f;
+
+	/** the dead elite holding up the next wave, null if there isn't one */
+	ADevourEnemy* GetGateCorpse() const;
+
 	/** 0 to 1 */
 	UFUNCTION(BlueprintPure, Category = "Waves|Scaling")
 	float GetThreat() const;
@@ -95,6 +102,7 @@ private:
 	void SpawnNextEnemy();
 	void TrackEnemy(ADevourEnemy* Enemy);
 	void CheckWaveCleared();
+	void PullGateCorpse();
 	void ApplyThreat(ADevourEnemy* Enemy) const;
 	UFUNCTION() void EnemyDied(UDevourHealthComponent* Health, AActor* Killer);
 	UFUNCTION() void EnemyDestroyed(AActor* Enemy);
@@ -113,6 +121,7 @@ private:
 	TSet<EDevourForm> WaveForms;
 	FTimerHandle WaveTimer;
 	FTimerHandle SpawnTimer;
+	FTimerHandle CorpseTimer;
 	EDevourWaveState State = EDevourWaveState::Waiting;
 	int32 CurrentWave = 0;
 	int32 PendingSpawns = 0;

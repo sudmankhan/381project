@@ -1,5 +1,7 @@
 #include "DevourMenuWidget.h"
 #include "DevourUIStyle.h"
+#include "DevourSettingsPanel.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
@@ -179,9 +181,12 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		UButton* Help = MakeButton(FText::FromString(TEXT("Help")));
 		Help->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnHelpClicked);
 		AddCentered(Main, Sized(Help, 420.0f, 68.0f), 12.0f);
-		UButton* Bot = MakeButton(FText::FromString(TEXT("Watch Bot")));
-		Bot->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotClicked);
-		AddCentered(Main, Sized(Bot, 420.0f, 68.0f), 0.0f);
+		UButton* Settings = MakeButton(FText::FromString(TEXT("Settings")));
+		Settings->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnSettingsClicked);
+		AddCentered(Main, Sized(Settings, 420.0f, 68.0f), 12.0f);
+		UButton* Exit = MakeButton(FText::FromString(TEXT("Exit")));
+		Exit->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnExitClicked);
+		AddCentered(Main, Sized(Exit, 420.0f, 68.0f), 0.0f);
 		AddPage(Main);
 
 		// help. keep in sync with the input setup in DevourCharacter
@@ -225,6 +230,18 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		AddCentered(Levels, Sized(LevelsBack, 300.0f, 76.0f), 0.0f);
 		AddPage(Levels);
 
+		// settings. watch bot is tucked in here, off the front page
+		UVerticalBox* SettingsPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		AddCentered(SettingsPage, MakeText(FText::FromString(TEXT("Settings")), 56), 24.0f);
+		AddCentered(SettingsPage, Sized(WidgetTree->ConstructWidget<UDevourSettingsPanel>(), 720.0f, 0.0f), 32.0f);
+		UButton* Bot = MakeButton(FText::FromString(TEXT("Watch Bot")));
+		Bot->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotClicked);
+		AddCentered(SettingsPage, Sized(Bot, 420.0f, 68.0f), 12.0f);
+		UButton* SettingsBack = MakeButton(FText::FromString(TEXT("Back")));
+		SettingsBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
+		AddCentered(SettingsPage, Sized(SettingsBack, 300.0f, 76.0f), 0.0f);
+		AddPage(SettingsPage);
+
 		// bot difficulty, picking one starts a fresh run from the tutorial
 		UVerticalBox* BotPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		AddCentered(BotPage, MakeText(FText::FromString(TEXT("Watch Bot")), 56), 12.0f);
@@ -239,7 +256,8 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		Master->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBotMaster);
 		AddCentered(BotPage, Sized(Master, 420.0f, 88.0f), 24.0f);
 		UButton* BotBack = MakeButton(FText::FromString(TEXT("Back")));
-		BotBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnBackClicked);
+		// one step back up, to settings
+		BotBack->OnClicked.AddDynamic(this, &UDevourMenuWidget::OnSettingsClicked);
 		AddCentered(BotPage, Sized(BotBack, 300.0f, 76.0f), 0.0f);
 		AddPage(BotPage);
 
@@ -257,6 +275,8 @@ void UDevourMenuWidget::NativeConstruct()
 	{
 		// construct can run more than once, unique avoids double binds
 		GI->OnUnlocksChanged.AddUniqueDynamic(this, &UDevourMenuWidget::HandleUnlocksChanged);
+		GI->OnVolumesChanged.Remove(VolumeHandle);
+		VolumeHandle = GI->OnVolumesChanged.AddUObject(this, &UDevourMenuWidget::ApplyVideoVolume);
 	}
 	RefreshLevelList();
 	StartVideo();
@@ -268,6 +288,7 @@ void UDevourMenuWidget::NativeDestruct()
 	if (UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetGameInstance()))
 	{
 		GI->OnUnlocksChanged.RemoveDynamic(this, &UDevourMenuWidget::HandleUnlocksChanged);
+		GI->OnVolumesChanged.Remove(VolumeHandle);
 	}
 	Super::NativeDestruct();
 }
@@ -318,16 +339,25 @@ void UDevourMenuWidget::StartVideo()
 	IntroPlayer->OnEndReached.AddDynamic(this, &UDevourMenuWidget::HandleIntroFinished);
 	IntroImage->SetVisibility(ESlateVisibility::HitTestInvisible);
 
-	// only the intro has sound. it follows the music slider, 0.7 is the slider default
-	const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetGameInstance());
+	// only the intro has sound
 	VideoSound = NewObject<UMediaSoundComponent>(GetOwningPlayer());
 	VideoSound->bIsUISound = true;
 	VideoSound->SetMediaPlayer(IntroPlayer);
 	VideoSound->RegisterComponent();
-	VideoSound->SetVolumeMultiplier(GI ? GI->MusicVolume / 0.7f : 1.0f);
+	ApplyVideoVolume();
 
 	Open(IdlePlayer, TEXT("MainMenuIdle.mp4"));
 	Open(IntroPlayer, TEXT("MainMenuIntro.mp4"));
+}
+
+void UDevourMenuWidget::ApplyVideoVolume()
+{
+	// 0.7 is the slider default
+	const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetGameInstance());
+	if (VideoSound)
+	{
+		VideoSound->SetVolumeMultiplier(GI ? GI->MusicVolume / 0.7f : 1.0f);
+	}
 }
 
 void UDevourMenuWidget::HandleIntroFinished()
@@ -408,6 +438,16 @@ void UDevourMenuWidget::OnHelpClicked()
 void UDevourMenuWidget::OnBackClicked()
 {
 	Pages->SetActiveWidgetIndex(PageMain);
+}
+
+void UDevourMenuWidget::OnSettingsClicked()
+{
+	Pages->SetActiveWidgetIndex(PageSettings);
+}
+
+void UDevourMenuWidget::OnExitClicked()
+{
+	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }
 
 void UDevourMenuWidget::OnBotClicked()

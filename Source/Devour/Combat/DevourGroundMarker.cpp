@@ -1,4 +1,6 @@
 #include "DevourGroundMarker.h"
+#include "Core/DevourGameInstance.h"
+#include "DevourCharacter.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -50,6 +52,22 @@ void ADevourGroundMarker::Setup(EDevourMarkerShape Shape, const FVector2D& Size,
 			Material->SetVectorParameterValue(TEXT("Color"), ColorFrom);
 		}
 	}
+	ApplyVisibility();
+}
+
+void ADevourGroundMarker::SetAlwaysVisible()
+{
+	bAlwaysVisible = true;
+	ApplyVisibility();
+}
+
+void ADevourGroundMarker::ApplyVisibility()
+{
+	const UDevourGameInstance* GI = GetGameInstance<UDevourGameInstance>();
+	// the player owns their own shapes, everything else is an enemy's
+	const bool bSelf = Cast<ADevourCharacter>(GetOwner()) != nullptr;
+	const bool bShow = bAlwaysVisible || !GI || (bSelf ? GI->bShowSelfRange : GI->bShowEnemyRange);
+	SetActorHiddenInGame(!bShow);
 }
 
 void ADevourGroundMarker::SetPlacement(const FVector& Location, float Yaw)
@@ -67,6 +85,8 @@ void ADevourGroundMarker::Tick(float DeltaSeconds)
 		Destroy();
 		return;
 	}
+	// the settings can change while a shape is up
+	ApplyVisibility();
 	if (Material)
 	{
 		Material->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(ColorFrom, ColorTo, Age / Duration));

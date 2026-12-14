@@ -152,5 +152,5 @@ void DevourSkills::FillPips(UWidgetTree* Tree, UHorizontalBox* Row, int32 Index,
 			Mark->SetBrushColor(bFull ? Color(Index) : FLinearColor(.15f, .13f, .11f));
 		}
 	}
-	Row->SetToolTipText(FText::FromString(FString::Printf(TEXT("Power rank %d of %d. Devour this family's elites to grow its Aberration."), Rank, MaxRank)));
+	DevourUI::SetTooltipText(Row, FText::FromString(FString::Printf(TEXT("Power rank %d of %d. Devour this family's elites to grow its Aberration."), Rank, MaxRank)));
 }

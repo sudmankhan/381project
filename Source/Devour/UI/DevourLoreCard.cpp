@@ -162,6 +162,7 @@ TSharedRef<SWidget> UDevourLoreCard::RebuildWidget()
 		}
 		SetRenderOpacity(0.0f);
 	}
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

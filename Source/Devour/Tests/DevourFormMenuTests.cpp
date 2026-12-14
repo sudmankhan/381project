@@ -53,6 +53,10 @@ bool FDevourFormMenuTest::RunTest(const FString& Parameters)
 	UClass* Class = LoadClass<UDevourFormMenu>(nullptr, TEXT("/Game/Devour/UI/Menu/WBP_FormMenu.WBP_FormMenu_C"));
 	if (!TestNotNull(TEXT("Existing menu Blueprint uses completed native page"), Class)) return false;
 	UDevourFormMenu* Menu = CreateWidget<UDevourFormMenu>(Instance, Class);
+	// Reproduce a Designer layout without the optional preview-mode caption.
+	// The actual live previews below must still start for all four powers.
+	if (UWidget* Caption = Menu->WidgetTree->FindWidget(TEXT("SkillPreviewMode"))) Caption->RemoveFromParent();
+	TestNull(TEXT("Preview caption can be removed from the instance layout"), Menu->WidgetTree->FindWidget(TEXT("SkillPreviewMode")));
 	TSharedRef<SWidget> Slate = Menu->TakeWidget();
 	ADevourPosePreview* Pose = Menu->GetPreview();
 	TestNotNull(TEXT("Preview spawns even in a menu-only map with no player"), Pose);

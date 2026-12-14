@@ -21,12 +21,12 @@ namespace
 	constexpr float LineTime = 4.0f;
 	constexpr float LogoTime = 4.0f;
 	constexpr float CreditsTime = 14.0f;
-	constexpr float FadeTime = 0.8f;
+	constexpr float EndingFadeTime = 0.8f;
 
 	// 0 outside the window, eased up and down at its edges
 	float Window(float Age, float Start, float Length)
 	{
-		return FMath::Clamp(FMath::Min(Age - Start, Start + Length - Age) / FadeTime, 0.0f, 1.0f);
+		return FMath::Clamp(FMath::Min(Age - Start, Start + Length - Age) / EndingFadeTime, 0.0f, 1.0f);
 	}
 
 	UTextBlock* MakeEndingText(UWidgetTree* Tree, UOverlay* Parent, int32 Size, const FLinearColor& Color, EVerticalAlignment Vertical)
@@ -114,6 +114,7 @@ TSharedRef<SWidget> UDevourEndingScreen::RebuildWidget()
 		HintText = MakeEndingText(WidgetTree, Stack, 14, DevourUI::Muted, VAlign_Bottom);
 		HintText->SetText(NSLOCTEXT("DevourLore", "EndingSkip", "Press any key to skip"));
 	}
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

@@ -268,6 +268,7 @@ TSharedRef<SWidget> UDevourFormMenu::RebuildWidget()
 	SetIsFocusable(true);
 	if (WidgetTree && !WidgetTree->RootWidget) BuildPage();
 	BindPage();
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 
@@ -666,13 +667,13 @@ void UDevourFormMenu::RefreshSkillRanks()
 			Label->SetText(FText::FromString(Rank));
 			FSlateFontInfo Font = Label->GetFont();
 			Font.Size = FMath::Max(Font.Size, 14.f);
-			Font.TypefaceFontName = TEXT("Bold");
 			Label->SetFont(Font);
+			DevourUI::UseStoryFont(Label);
 			Label->SetAutoWrapText(false);
 			const bool bUnlocked = Player && Player->GetAberrations()->IsAberrationUnlocked(DevourSkills::Power(I));
 			Label->SetColorAndOpacity(bUnlocked ? FLinearColor(1.f, .76f, .36f) : DevourUI::Muted);
 		}
-		if (SkillChoices[I]) SkillChoices[I]->SetToolTipText(FText::FromString(FString::Printf(
+		if (SkillChoices[I]) DevourUI::SetTooltipText(SkillChoices[I], FText::FromString(FString::Printf(
 			TEXT("%s\n%s\nDevour matching %s elites to increase this skill's rank."), DevourSkills::Name(I), *Rank, FormNames[I])));
 		if (bUseGameArtwork && SkillChoices[I])
 		{
@@ -706,27 +707,36 @@ void UDevourFormMenu::EquipSkill()
 	if (Player && Hovered != INDEX_NONE)
 	{
 		Player->GetAberrations()->Equip(DevourSkills::Power(Hovered));
-		SkillEquipLabel->SetText(FText::FromString(Player->GetAberrations()->GetEquipped() == DevourSkills::Power(Hovered) ? TEXT("EQUIPPED") : TEXT("LOCKED")));
+		if (SkillEquipLabel) SkillEquipLabel->SetText(FText::FromString(Player->GetAberrations()->GetEquipped() == DevourSkills::Power(Hovered) ? TEXT("EQUIPPED") : TEXT("LOCKED")));
 		RefreshSkillRanks();
 	}
 }
 
 void UDevourFormMenu::PreviewSkill(int32 Index)
 {
-	if (!Popup || Index == Hovered || Index < INDEX_NONE || Index >= 4) return;
+	if (bClosed || !Popup || Index == Hovered || Index < INDEX_NONE || Index >= 4) return;
 	if (Demo) { Demo->Stop(); Demo = nullptr; }
 	if (Video) { Video->OnMediaOpened.RemoveAll(this); Video->OnMediaOpenFailed.RemoveAll(this); Video->Close(); Video = nullptr; }
 	VideoTexture = nullptr;
 	Hovered = Index;
 	Popup->SetVisibility(Index == INDEX_NONE ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 	if (Index == INDEX_NONE) return;
-	SkillTitle->SetText(FText::FromString(FString::Printf(TEXT("%s  %s"), DevourSkills::Name(Index), *SkillRankText(Index, false))));
-	SkillTitle->SetColorAndOpacity(DevourSkills::Color(Index));
+	if (SkillTitle)
+	{
+		SkillTitle->SetText(FText::FromString(FString::Printf(TEXT("%s  %s"), DevourSkills::Name(Index), *SkillRankText(Index, false))));
+		SkillTitle->SetColorAndOpacity(DevourSkills::Color(Index));
+	}
 	const TCHAR* Details[] = { TEXT("Empowers swings with greater reach and damage."), TEXT("Dash forward, then gain attack speed and lifesteal."), TEXT("Slam the ground and crush everything in front of you."), TEXT("Push nearby enemies away with a radial shockwave.") };
-	SkillDescription->SetText(FText::FromString(Details[Index]));
+	if (SkillDescription) SkillDescription->SetText(FText::FromString(Details[Index]));
 	const bool bUnlocked = Player && Player->GetAberrations()->IsAberrationUnlocked(DevourSkills::Power(Index));
-	SkillEquipButton->SetIsEnabled(bUnlocked);
-	SkillEquipLabel->SetText(FText::FromString(!Player ? TEXT("PREVIEW") : !bUnlocked ? TEXT("LOCKED") : Player->GetAberrations()->GetEquipped() == DevourSkills::Power(Index) ? TEXT("EQUIPPED") : TEXT("EQUIP")));
+	if (SkillEquipButton) SkillEquipButton->SetIsEnabled(bUnlocked);
+	if (SkillEquipLabel) SkillEquipLabel->SetText(FText::FromString(!Player ? TEXT("PREVIEW") : !bUnlocked ? TEXT("LOCKED") : Player->GetAberrations()->GetEquipped() == DevourSkills::Power(Index) ? TEXT("EQUIPPED") : TEXT("EQUIP")));
+	// Designer labels are optional. A removed image also means there is nothing to render into.
+	if (!VideoImage)
+	{
+		if (PreviewCaption) PreviewCaption->SetText(FText::FromString(TEXT("PREVIEW UNAVAILABLE")));
+		return;
+	}
 	const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Movies/SkillPreviews") / (FString(DevourSkills::Name(Index)) + TEXT(".mp4")));
 	if (IFileManager::Get().FileExists(*Path))
 	{
@@ -739,7 +749,7 @@ void UDevourFormMenu::PreviewSkill(int32 Index)
 		VideoTexture->AutoClear = true;
 		VideoTexture->SetMediaPlayer(Video);
 		VideoTexture->UpdateResource();
-		PreviewCaption->SetText(FText::FromString(TEXT("VIDEO PREVIEW  /  LOADING")));
+		if (PreviewCaption) PreviewCaption->SetText(FText::FromString(TEXT("VIDEO PREVIEW  /  LOADING")));
 		if (Video->OpenFile(Path)) return;
 	}
 	StartLivePreview();
@@ -747,29 +757,34 @@ void UDevourFormMenu::PreviewSkill(int32 Index)
 
 void UDevourFormMenu::VideoOpened(FString Url)
 {
-	if (Hovered == INDEX_NONE || !Video || Url != Video->GetUrl()) return;
+	if (bClosed || Hovered == INDEX_NONE || !Video || !VideoImage || Url != Video->GetUrl()) return;
 	VideoImage->SetBrushResourceObject(VideoTexture);
 	Video->Play();
-	PreviewCaption->SetText(FText::FromString(TEXT("VIDEO PREVIEW  /  LOOP")));
+	if (PreviewCaption) PreviewCaption->SetText(FText::FromString(TEXT("VIDEO PREVIEW  /  LOOP")));
 }
 
 void UDevourFormMenu::VideoFailed(FString Url)
 {
-	if (Hovered != INDEX_NONE && Video) StartLivePreview();
+	if (!bClosed && Hovered != INDEX_NONE && Video) StartLivePreview();
 }
 
 void UDevourFormMenu::StartLivePreview()
 {
-	if (Hovered == INDEX_NONE) return;
-	if (Demo) Demo->Stop();
+	if (bClosed || Hovered == INDEX_NONE || !VideoImage) return;
+	if (Demo) { Demo->Stop(); Demo = nullptr; }
 	if (Video) { Video->OnMediaOpened.RemoveAll(this); Video->OnMediaOpenFailed.RemoveAll(this); Video->Close(); Video = nullptr; }
 	Demo = NewObject<UDevourSkillPreview>(this);
 	if (Demo->Start(Hovered))
 	{
 		VideoImage->SetBrushFromTexture(Demo->GetPicture());
-		PreviewCaption->SetText(FText::FromString(TEXT("LIVE PREVIEW  /  LOOP")));
+		if (PreviewCaption) PreviewCaption->SetText(FText::FromString(TEXT("LIVE PREVIEW  /  LOOP")));
 	}
-	else PreviewCaption->SetText(FText::FromString(TEXT("PREVIEW UNAVAILABLE")));
+	else
+	{
+		Demo->Stop();
+		Demo = nullptr;
+		if (PreviewCaption) PreviewCaption->SetText(FText::FromString(TEXT("PREVIEW UNAVAILABLE")));
+	}
 }
 
 void UDevourFormMenu::NativeTick(const FGeometry& Geometry, float DeltaSeconds)

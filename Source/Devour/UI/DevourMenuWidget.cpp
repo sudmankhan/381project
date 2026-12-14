@@ -60,7 +60,7 @@ UTextBlock* UDevourMenuWidget::MakeText(const FText& Text, int32 Size)
 	Font.Size = Size;
 	Font.LetterSpacing = 80;
 	Block->SetFont(Font);
-	if (Size >= 24) DevourUI::UseStoryFont(Block);
+	DevourUI::UseStoryFont(Block);
 	Block->SetColorAndOpacity(FSlateColor(DevourUI::Bone));
 	Block->SetShadowOffset(FVector2D(1.0f, 2.0f));
 	Block->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.8f));
@@ -265,6 +265,7 @@ TSharedRef<SWidget> UDevourMenuWidget::RebuildWidget()
 		Pages->SetActiveWidgetIndex(PageMain);
 	}
 
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

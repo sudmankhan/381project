@@ -33,7 +33,9 @@ These are menu-only settings. They do not replace gameplay attack animations. Ro
 
 Tab opens/closes it in gameplay. Click a form or press 1-4 to inspect it; drag the character to rotate; R resets the view. Hover a skill to preview it, or click its row to pin/unpin the preview. Equip buttons respect unlocks; learned powers can be equipped with any weapon form. Esc or Return closes the screen.
 
-Each skill row shows a bold **RANK current / maximum** label in place of the short subtitle. Unlocked ranks are gold; locked skills say LOCKED, and fully ranked skills say MAX. The hover preview repeats the rank beside the skill name. These read the player's actual progression, independently of the inspected weapon form. The existing `ArsenalSkill0Subtitle` through `ArsenalSkill3Subtitle` widgets supply the rank labels; their Designer positions are preserved.
+Each skill row shows a prominent **RANK current / maximum** label in place of the short subtitle. Unlocked ranks are gold; locked skills say LOCKED, and fully ranked skills say MAX. The hover preview repeats the rank beside the skill name. These read the player's actual progression, independently of the inspected weapon form. The existing `ArsenalSkill0Subtitle` through `ArsenalSkill3Subtitle` widgets supply the rank labels; their Designer positions are preserved.
+
+The font family is shared across the game: `DevourUIStyle.cpp` uses the main menu's IM Fell English TTF in `Content/Devour/UI/Fonts`. HUD text, menus, settings, story screens and tooltips all use it. Designer text sizes, spacing, outlines and colors remain per-label; the shared family is applied to widget instances before display. Applying the style again does not keep increasing text sizes. The font directory is already staged for packaged builds in `DefaultGame.ini`.
 
 The existing `Devour/UI/FormMenuTest` map still opens the same widget. The older `BP_FormPreviewActor` and `WBP_FormPreview` are not used for the character display anymore.
 

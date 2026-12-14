@@ -234,12 +234,20 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 		At(Root, Powers, FVector2D(1, 0), FVector2D(1, 0), FVector2D(-30, 30));
 		UHorizontalBox* Icons = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Powers->AddChildToVerticalBox(Icons);
+		// These select the power; right mouse activates the equipped selection.
+		const TCHAR* SkillEquipKeyLabels[] = { TEXT("[Z]"), TEXT("[X]"), TEXT("[C]"), TEXT("[V]") };
 		for (int32 Index = 0; Index < DevourSkills::Num; ++Index)
 		{
 			UBorder* Card = Panel(WidgetTree, *FString::Printf(TEXT("AberrationCard%d"), Index), PanelColor, FMargin(8));
 			Icons->AddChildToHorizontalBox(Card)->SetPadding(FMargin(6, 0, 0, 0));
 			UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
 			Card->SetContent(Column);
+			UTextBlock* EquipKeyLabel = Text(WidgetTree, *FString::Printf(TEXT("AberrationKey%d"), Index), SkillEquipKeyLabels[Index], 14, TextColor);
+			EquipKeyLabel->SetShadowOffset(FVector2D(1, 1));
+			EquipKeyLabel->SetShadowColorAndOpacity(FLinearColor::Black);
+			UVerticalBoxSlot* EquipKeyLabelSlot = Column->AddChildToVerticalBox(EquipKeyLabel);
+			EquipKeyLabelSlot->SetHorizontalAlignment(HAlign_Center);
+			EquipKeyLabelSlot->SetPadding(FMargin(0, 0, 0, 4));
 			const DevourSkills::FSigil Art = DevourSkills::Sigil(WidgetTree, TEXT("Aberration"), Index, 56);
 			AberrationArt.Add(Art.Art);
 			AberrationLockedArt.Add(Art.LockedArt);
@@ -249,7 +257,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			AberrationMarks.Add(Mark);
 			Column->AddChildToVerticalBox(Sized(WidgetTree, Mark, 0, 3))->SetPadding(FMargin(4, 5, 4, 0));
 		}
-		UTextBlock* SkillsHint = Text(WidgetTree, TEXT("SkillsHint"), TEXT("[TAB] Skills"), 12, MutedColor);
+		UTextBlock* SkillsHint = Text(WidgetTree, TEXT("SkillsHint"), TEXT("[RMB] Use  /  [TAB] Skills"), 12, MutedColor);
 		SkillsHint->SetShadowOffset(FVector2D(1, 1));
 		SkillsHint->SetShadowColorAndOpacity(FLinearColor::Black);
 		UVerticalBoxSlot* HintSlot = Powers->AddChildToVerticalBox(SkillsHint);
@@ -371,6 +379,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 	RefreshHealth();
 	RefreshDodge();
 	RefreshAberration();
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

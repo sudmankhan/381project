@@ -496,6 +496,7 @@ TSharedRef<SWidget> UDevourTutorialCard::RebuildWidget()
 		SetRenderOpacity(0.0f);
 	}
 
+	DevourUI::ApplyGameFont(WidgetTree);
 	TSharedRef<SWidget> Result = Super::RebuildWidget();
 	// the skills screen is about the weapon, so it always poses
 	if (!bSkills)

@@ -132,6 +132,7 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		HintSlot->SetHorizontalAlignment(HAlign_Center);
 		HintSlot->SetPadding(FMargin(0.0f, 18.0f, 0.0f, 0.0f));
 	}
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

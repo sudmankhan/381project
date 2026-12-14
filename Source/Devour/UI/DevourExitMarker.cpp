@@ -55,6 +55,7 @@ TSharedRef<SWidget> UDevourExitMarker::RebuildWidget()
 		MarkerSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		MarkerSlot->SetAutoSize(true);
 	}
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

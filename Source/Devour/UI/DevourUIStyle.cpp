@@ -1,31 +1,80 @@
 #include "DevourUIStyle.h"
+#include "Blueprint/WidgetTree.h"
+#include "Blueprint/UserWidget.h"
 #include "Brushes/SlateNoResource.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Button.h"
 #include "Components/TextBlock.h"
+#include "Components/Border.h"
+#include "Brushes/SlateColorBrush.h"
 #include "Fonts/CompositeFont.h"
 #include "Engine/Texture2D.h"
 #include "Misc/Paths.h"
 #include "Styling/SlateTypes.h"
+#include "Styling/CoreStyle.h"
 
 namespace DevourUI
 {
 	const FLinearColor Bone(0.91f, 0.87f, 0.76f);
 	const FLinearColor Muted(0.52f, 0.50f, 0.46f);
 
-	void UseStoryFont(UTextBlock* Label)
+	FSlateFontInfo GameFont(float Size)
 	{
 		// read straight from the ttf, so there's no font asset to import. the folder is staged in DefaultGame.ini
 		static const FString Path = FPaths::ProjectContentDir() / TEXT("Devour/UI/Fonts/IMFeENrm28P.ttf");
 		static const TSharedPtr<const FCompositeFont> Fell = MakeShared<FStandaloneCompositeFont>(
 			TEXT("Regular"), Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-		if (!Label || !FPaths::FileExists(Path)) return;
-
-		const FSlateFontInfo Old = Label->GetFont();
 		// fell runs small next to the default at the same size
-		FSlateFontInfo Font(Fell, FMath::RoundToInt(Old.Size * 1.15f));
-		Font.LetterSpacing = Old.LetterSpacing;
+		return FPaths::FileExists(Path) ? FSlateFontInfo(Fell, FMath::RoundToInt(Size * 1.15f))
+			: FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), FMath::RoundToInt(Size));
+	}
+
+	void UseStoryFont(UTextBlock* Label)
+	{
+		if (!Label) return;
+		const FSlateFontInfo Old = Label->GetFont();
+		const FSlateFontInfo Shared = GameFont(Old.Size);
+		FSlateFontInfo Font = Old;
+		// Existing headings already use this font. Preserve their size when a whole screen is restyled.
+		const bool bAlreadyShared = Old.GetCompositeFont() == Shared.GetCompositeFont();
+		Font.FontObject = Shared.FontObject;
+		Font.CompositeFont = Shared.CompositeFont;
+		Font.TypefaceFontName = Shared.TypefaceFontName;
+		if (!bAlreadyShared) Font.Size = Shared.Size;
 		Label->SetFont(Font);
+	}
+
+	void ApplyGameFont(UWidgetTree* Tree)
+	{
+		if (!Tree) return;
+		Tree->ForEachWidget([](UWidget* Widget)
+		{
+			if (UTextBlock* Label = Cast<UTextBlock>(Widget)) UseStoryFont(Label);
+			if (UUserWidget* Nested = Cast<UUserWidget>(Widget)) ApplyGameFont(Nested->WidgetTree);
+		});
+	}
+
+	void SetTooltipText(UWidget* Widget, const FText& Text)
+	{
+		if (!Widget) return;
+		UWidgetTree* Tree = Widget->GetTypedOuter<UWidgetTree>();
+		if (!Tree) { Widget->SetToolTipText(Text); return; }
+		UBorder* Frame = Cast<UBorder>(Widget->GetToolTip());
+		UTextBlock* Label = Frame ? Cast<UTextBlock>(Frame->GetContent()) : nullptr;
+		if (!Label)
+		{
+			Frame = Tree->ConstructWidget<UBorder>();
+			Frame->SetBrush(FSlateColorBrush(FLinearColor(.02f, .017f, .015f, .98f)));
+			Frame->SetPadding(FMargin(14, 10));
+			Label = Tree->ConstructWidget<UTextBlock>();
+			Label->SetFont(GameFont(12.f));
+			Label->SetColorAndOpacity(Bone);
+			Label->SetAutoWrapText(true);
+			Label->SetWrapTextAt(360.f);
+			Frame->SetContent(Label);
+			Widget->SetToolTip(Frame);
+		}
+		Label->SetText(Text);
 	}
 
 	UTexture2D* Texture(const TCHAR* Name)

@@ -90,6 +90,7 @@ TSharedRef<SWidget> UDevourSettingsPanel::RebuildWidget()
 		AddToggleRow(Options, TEXT("Enemy range indicators"), !GI || GI->bShowEnemyRange, State)->OnClicked.AddDynamic(this, &UDevourSettingsPanel::OnEnemyRangeClicked);
 		EnemyRangeState = State;
 	}
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

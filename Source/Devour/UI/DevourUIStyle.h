@@ -2,10 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Styling/SlateBrush.h"
+#include "Fonts/SlateFontInfo.h"
 
 class UButton;
 class UTextBlock;
 class UTexture2D;
+class UWidgetTree;
+class UWidget;
 
 // the UI art in /Game/Devour/UI/Textures, turned into brushes. every call copes with a missing texture,
 // so a widget keeps its plain look instead of drawing white boxes
@@ -14,8 +17,14 @@ namespace DevourUI
 	extern const FLinearColor Bone;
 	extern const FLinearColor Muted;
 
-	/** swaps a label to the old print serif, keeping its size and spacing. for titles, banners, story and buttons, not numbers */
+	/** Shared IM Fell English font used by the main menu and every in-game text label. */
+	FSlateFontInfo GameFont(float Size);
+	/** Applies the shared font to a widget instance, including saved Designer text and nested widgets. */
+	void ApplyGameFont(UWidgetTree* Tree);
+	/** Applies the shared font without repeatedly increasing a label's size. */
 	void UseStoryFont(UTextBlock* Label);
+	/** Text tooltips use the same font as the rest of the game, instead of Slate's default. */
+	void SetTooltipText(UWidget* Widget, const FText& Text);
 
 	UTexture2D* Texture(const TCHAR* Name);
 

@@ -1,4 +1,5 @@
 #include "DevourSoundBoard.h"
+#include "DevourUIStyle.h"
 
 #if !UE_BUILD_SHIPPING
 
@@ -41,6 +42,9 @@ namespace
 		{
 			World = InWorld;
 			Entries = DevourAudio::GetMixEntries(InWorld);
+			SearchStyle = FCoreStyle::Get().GetWidgetStyle<FSearchBoxStyle>("SearchBox");
+			SearchStyle.TextBoxStyle.SetFont(DevourUI::GameFont(11.f));
+			SearchStyle.SetActiveFont(DevourUI::GameFont(11.f));
 
 			TSharedRef<SScrollBox> List = SNew(SScrollBox);
 			FString Group;
@@ -95,6 +99,7 @@ namespace
 							+ SVerticalBox::Slot().AutoHeight()
 							[
 								SNew(SSearchBox)
+								.Style(&SearchStyle)
 								.OnTextChanged_Lambda([this](const FText& Text) { Filter = Text.ToString(); })
 							]
 							+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0.0f, 6.0f)
@@ -162,7 +167,8 @@ namespace
 
 	private:
 
-		static FSlateFontInfo Font(const ANSICHAR* Style, int32 Size) { return FCoreStyle::GetDefaultFontStyle(Style, Size); }
+		FSearchBoxStyle SearchStyle;
+		static FSlateFontInfo Font(const ANSICHAR*, int32 Size) { return DevourUI::GameFont(Size); }
 
 		static TSharedRef<SWidget> MakeButton(const TCHAR* Text, TFunction<void()> OnClick)
 		{

@@ -55,7 +55,7 @@ bool UDevourSkillPreview::Start(int32 Skill)
 	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
 	{
 		UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, Stage);
-		Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(.035, .03, .025));
+		Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(.035f, .03f, .025f));
 		Floor->SetMaterial(0, Mat);
 	}
 	const auto Light = [Stage](FVector Position, FLinearColor Color, float Intensity)
@@ -71,8 +71,8 @@ bool UDevourSkillPreview::Start(int32 Skill)
 		L->SetCastShadows(false);
 		L->RegisterComponent();
 	};
-	Light(FVector(0, 200, 500), FLinearColor(1, .78, .5), 160);
-	Light(FVector(600, -400, 350), FLinearColor(.4, .55, 1), 110);
+	Light(FVector(0, 200, 500), FLinearColor(1.f, .78f, .5f), 160);
+	Light(FVector(600, -400, 350), FLinearColor(.4f, .55f, 1.f), 110);
 
 	Capture = NewObject<USceneCaptureComponent2D>(Stage);
 	Capture->SetupAttachment(Floor);

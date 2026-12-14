@@ -82,6 +82,7 @@ TSharedRef<SWidget> UDevourDeathScreen::RebuildWidget()
 		PromptSlot->SetHorizontalAlignment(HAlign_Center);
 		PromptSlot->SetPadding(FMargin(0.0f, 36.0f, 0.0f, 0.0f));
 	}
+	DevourUI::ApplyGameFont(WidgetTree);
 	return Super::RebuildWidget();
 }
 

@@ -380,7 +380,16 @@ void UDevourFormComponent::ApplyCurrentForm()
 					UAnimSequence* Link = Links->Sequences[Index];
 					if (Link && Link->GetSkeleton() == Sequence->GetSkeleton() && Link->GetPlayLength() > 0.0f)
 					{
-						Step.ComboLinkMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Link, Slot, BlendTime, BlendTime);
+						const float LinkBlend = CurrentForm == EDevourForm::Beast ? FMath::Min(BlendTime, 0.04f) : BlendTime;
+						Step.ComboLinkMontage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Link, Slot, LinkBlend, LinkBlend);
+						if (Step.ComboLinkMontage && CurrentForm == EDevourForm::Beast)
+						{
+							// Keep the entire side-change motion, but remove the long pause before the next claw strike.
+							// Shorten the montage track too, so the combo timer matches what the player sees.
+							FAnimTrack& LinkTrack = Step.ComboLinkMontage->SlotAnimTracks[0].AnimTrack;
+							LinkTrack.AnimSegments[0].AnimPlayRate = Link->GetPlayLength() / FMath::Clamp(BeastDirectionChangeDuration, 0.05f, 0.5f);
+							Step.ComboLinkMontage->SetCompositeLength(LinkTrack.GetLength());
+						}
 						// Hold its destination pose until the next attack takes over, without fading through idle.
 						if (Step.ComboLinkMontage) Step.ComboLinkMontage->bEnableAutoBlendOut = false;
 					}

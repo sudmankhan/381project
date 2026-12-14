@@ -250,6 +250,8 @@ public:
 	/** true while quake is winding up, owner can't act */
 	UFUNCTION(BlueprintPure, Category = "Aberrations")
 	bool IsChanneling() const { return bChanneling; }
+	/** Center of the last committed slam, used by presentation effects after resolution. */
+	FVector GetQuakeImpactLocation() const;
 
 	/** null when the slot is empty */
 	const FDevourAberrationData* GetEquippedData() const { return Aberrations.Find(Equipped); }

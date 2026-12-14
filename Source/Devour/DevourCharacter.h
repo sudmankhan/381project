@@ -21,6 +21,7 @@ class UDevourMeleeComponent;
 class UDevourFormComponent;
 class UDevourAberrationComponent;
 class UDevourHitFeedbackComponent;
+class UDevourVFXComponent;
 class UDevourFormHUD;
 class UDevourDeathScreen;
 class URetargetComponent;
@@ -60,6 +61,9 @@ class ADevourCharacter : public ACharacter
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UDevourHitFeedbackComponent* HitFeedback;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UDevourVFXComponent> VisualEffects;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	class UDevourProgressionComponent* Progression;

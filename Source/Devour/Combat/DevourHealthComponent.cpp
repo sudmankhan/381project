@@ -77,5 +77,6 @@ void UDevourHealthComponent::Heal(float Amount)
 	if (Health != OldHealth)
 	{
 		OnHealthChanged.Broadcast(this, Health, Health - OldHealth);
+		OnHealed.Broadcast(this, Health, Health - OldHealth);
 	}
 }

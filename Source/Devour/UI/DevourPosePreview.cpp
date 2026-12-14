@@ -1,12 +1,15 @@
 #include "DevourPosePreview.h"
+#include "DevourPreviewImage.h"
 #include "DevourCharacter.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureCube.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "RetargetComponent.h"
@@ -77,6 +80,13 @@ ADevourPosePreview::ADevourPosePreview()
 	// the level's film grain speckles the black backdrop
 	Camera->PostProcessSettings.bOverride_FilmGrainIntensity = true;
 	Camera->PostProcessSettings.FilmGrainIntensity = 0.0f;
+	Camera->PostProcessSettings.bOverride_DynamicGlobalIlluminationMethod = true;
+	Camera->PostProcessSettings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::None;
+	Camera->PostProcessSettings.bOverride_ReflectionMethod = true;
+	Camera->PostProcessSettings.ReflectionMethod = EReflectionMethod::None;
+	Camera->PostProcessSettings.AmbientCubemap = LoadObject<UTextureCube>(nullptr, TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap"));
+	Camera->PostProcessSettings.bOverride_AmbientCubemapIntensity = true;
+	Camera->PostProcessSettings.AmbientCubemapIntensity = .8f;
 	Camera->PostProcessBlendWeight = 1.0f;
 
 	const auto AddLight = [this](const TCHAR* Name, const FVector& At, const FLinearColor& Color, float Candelas)
@@ -92,9 +102,9 @@ ADevourPosePreview::ADevourPosePreview()
 		Light->CastShadows = false;
 	};
 	// the camera sits down +Y
-	AddLight(TEXT("KeyLight"), FVector(160, 220, 230), FLinearColor(1.0f, 0.86f, 0.66f), 14.0f);
-	AddLight(TEXT("FillLight"), FVector(-220, 160, 90), FLinearColor(0.55f, 0.65f, 0.9f), 5.0f);
-	AddLight(TEXT("RimLight"), FVector(-90, -190, 220), FLinearColor(1.0f, 0.45f, 0.15f), 22.0f);
+	AddLight(TEXT("KeyLight"), FVector(160, 220, 230), FLinearColor(1.0f, 0.86f, 0.66f), 140.0f);
+	AddLight(TEXT("FillLight"), FVector(-220, 160, 90), FLinearColor(0.55f, 0.65f, 0.9f), 50.0f);
+	AddLight(TEXT("RimLight"), FVector(-90, -190, 220), FLinearColor(1.0f, 0.45f, 0.15f), 220.0f);
 }
 
 ADevourPosePreview* ADevourPosePreview::Spawn(ADevourCharacter* InPlayer)
@@ -135,6 +145,12 @@ void ADevourPosePreview::Setup(ADevourCharacter* InPlayer)
 		Body->SetupAttachment(Source);
 		Body->SetSkeletalMeshAsset(Shown->GetSkeletalMeshAsset());
 		Body->SetRelativeScale3D(Shown->GetRelativeScale3D());
+		if (Player->HasAnyFlags(RF_ClassDefaultObject))
+		{
+			const float Scale = Source->GetSkeletalMeshAsset()->GetBounds().BoxExtent.Z /
+				FMath::Max(Shown->GetSkeletalMeshAsset()->GetBounds().BoxExtent.Z, 1.0f);
+			Body->SetRelativeScale3D(FVector(Scale));
+		}
 		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Body->RegisterComponent();
 
@@ -171,16 +187,34 @@ void ADevourPosePreview::ClearWeapon()
 
 void ADevourPosePreview::Pose(EDevourForm Form)
 {
+	ApplyPose(Form, nullptr);
+}
+
+void ADevourPosePreview::PoseCustom(EDevourForm Form, const FDevourMenuPose& Settings)
+{
+	ApplyPose(Form, &Settings);
+}
+
+void ADevourPosePreview::ApplyPose(EDevourForm Form, const FDevourMenuPose* Settings)
+{
 	const UDevourFormComponent* Forms = Player ? Player->GetForms() : nullptr;
 	if (!Forms || !Source)
 	{
 		return;
 	}
 
-	const FPoseShot Shot = ShotFor(Form);
+	FPoseShot Shot = ShotFor(Form);
+	if (Settings) Shot = { Settings->AttackIndex, FMath::Clamp(Settings->PosePosition, 0.0f, 1.0f), Settings->StartingYaw };
+	if (bMenuFraming)
+	{
+		// Leave room above the knight for the raised hammer head.
+		FrameDistance = Form == EDevourForm::Mauler ? 720.0f : 500.0f;
+		FrameHeight = Form == EDevourForm::Mauler ? 150.0f : 100.0f;
+	}
+	if (Settings) { FrameDistance = Settings->CameraDistance; FrameHeight = Settings->CameraHeight; }
 	// mannequin art faces +Y already, so no turn means looking at the camera
 	Source->SetRelativeRotation(FRotator(0.0f, Shot.Turn, 0.0f));
-	UAnimSequence* Sequence = SwingFor(*Forms, Form, Shot.Swing);
+	UAnimSequence* Sequence = Settings && Settings->Animation ? Settings->Animation.Get() : SwingFor(*Forms, Form, Shot.Swing);
 	// some swings are authored on the knight itself, the rest on the mannequin and retargeted
 	const bool bNative = Sequence && Body != Source && Sequence->GetSkeleton() == Body->GetSkeletalMeshAsset()->GetSkeleton();
 	USkeletalMeshComponent* Animated = bNative ? Body.Get() : Source.Get();
@@ -195,6 +229,7 @@ void ADevourPosePreview::Pose(EDevourForm Form)
 	if (Sequence)
 	{
 		Animated->SetAnimation(Sequence);
+		if (UAnimSingleNodeInstance* Node = Animated->GetSingleNodeInstance()) Node->SetPlaying(false);
 		Animated->SetPosition(Sequence->GetPlayLength() * Shot.Fraction, false);
 	}
 
@@ -202,6 +237,14 @@ void ADevourPosePreview::Pose(EDevourForm Form)
 	if (const FDevourFormData* Data = Forms->Forms.Find(Form))
 	{
 		UDevourFormComponent::AttachWeaponParts(this, Body, Data->Weapon, Weapon);
+	}
+	for (UStaticMeshComponent* Part : Weapon)
+	{
+		if (Part)
+		{
+			Part->bForceMipStreaming = true;
+			Part->PrestreamTextures(5.0f, true);
+		}
 	}
 
 	Source->TickAnimation(0.0f, false);
@@ -213,19 +256,56 @@ void ADevourPosePreview::Pose(EDevourForm Form)
 	}
 }
 
-UTexture2D* ADevourPosePreview::Capture()
+ADevourPosePreview* ADevourPosePreview::SpawnForMenu(UWorld* World, ADevourCharacter* InPlayer)
+{
+	if (!IsValid(World) || !World->IsInitialized() || !World->GetCurrentLevel() || World->bIsTearingDown) return nullptr;
+	if (!InPlayer)
+	{
+		UClass* Class = LoadClass<ADevourCharacter>(nullptr, TEXT("/Game/Devour/Blueprints/BP_DevourCharacter.BP_DevourCharacter_C"));
+		InPlayer = Class ? Class->GetDefaultObject<ADevourCharacter>() : nullptr;
+	}
+	if (!InPlayer || !InPlayer->GetMesh()->GetSkeletalMeshAsset()) return nullptr;
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Params.ObjectFlags |= RF_Transient;
+#if WITH_EDITOR
+	Params.bTemporaryEditorActor = !World->IsGameWorld();
+	Params.bHideFromSceneOutliner = !World->IsGameWorld();
+#endif
+	ADevourPosePreview* Result = World->SpawnActor<ADevourPosePreview>(FVector(0, 0, 150000), FRotator::ZeroRotator, Params);
+	if (Result)
+	{
+		Result->Setup(InPlayer);
+		// A wider photograph fills the menu's turntable while retaining the existing portrait capture for tutorial cards.
+		Result->Target->ResizeTarget(1920, 1600);
+		Result->bMenuFraming = true;
+	}
+	return Result;
+}
+
+void ADevourPosePreview::Rotate(float DeltaYaw)
+{
+	if (Source) Source->AddLocalRotation(FRotator(0, DeltaYaw, 0));
+}
+
+float ADevourPosePreview::GetPreviewYaw() const
+{
+	return Source ? Source->GetRelativeRotation().Yaw : 0.0f;
+}
+
+void ADevourPosePreview::Render()
 {
 	if (!Body || !Target)
 	{
-		return Picture;
+		return;
 	}
 
 	// a swing can carry the body away from the root, so aim at where the hips ended up
 	const FName Hips = Body->GetBoneIndex(TEXT("pelvis")) != INDEX_NONE ? FName(TEXT("pelvis")) : FName(TEXT("Hips"));
 	const FVector Here = GetActorLocation();
 	const FVector HipsAt = Body->GetSocketLocation(Hips);
-	const FVector Aim(HipsAt.X, HipsAt.Y, Here.Z + 100.0f);
-	const FVector Eye = Aim + FVector(0.0f, 500.0f, 20.0f);
+	const FVector Aim(HipsAt.X, HipsAt.Y, Here.Z + FrameHeight);
+	const FVector Eye = Aim + FVector(0.0f, FrameDistance, 20.0f);
 	Camera->SetWorldLocationAndRotation(Eye, (Aim - Eye).Rotation());
 
 	Camera->ClearShowOnlyComponents();
@@ -235,10 +315,16 @@ UTexture2D* ADevourPosePreview::Capture()
 		Camera->ShowOnlyComponent(Part);
 	}
 	Camera->CaptureScene();
+}
+
+UTexture2D* ADevourPosePreview::Capture()
+{
+	Render();
+	if (!Target) return Picture;
 
 	TArray<FColor> Pixels;
 	FTextureRenderTargetResource* Resource = Target->GameThread_GetRenderTargetResource();
-	if (!Resource || !Resource->ReadPixels(Pixels) || Pixels.Num() != Width * Height)
+	if (!Resource || !Resource->ReadPixels(Pixels) || Pixels.Num() != Target->SizeX * Target->SizeY)
 	{
 		return Picture;
 	}
@@ -248,17 +334,6 @@ UTexture2D* ADevourPosePreview::Capture()
 		Pixel.A = 255;
 	}
 
-	if (!Picture)
-	{
-		Picture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-		if (!Picture)
-		{
-			return nullptr;
-		}
-	}
-	void* Data = Picture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-	FMemory::Memcpy(Data, Pixels.GetData(), Pixels.Num() * sizeof(FColor));
-	Picture->GetPlatformData()->Mips[0].BulkData.Unlock();
-	Picture->UpdateResource();
+	DevourPreviewImage::Update(Picture, Pixels, Target->SizeX, Target->SizeY);
 	return Picture;
 }

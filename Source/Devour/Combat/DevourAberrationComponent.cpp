@@ -369,6 +369,14 @@ void UDevourAberrationComponent::TickComponent(float DeltaTime, ELevelTick TickT
 	}
 }
 
+FVector UDevourAberrationComponent::GetQuakeImpactLocation() const
+{
+	float HalfHeight = 90.0f;
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+		HalfHeight = Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	return QuakeOrigin + QuakeRotation.GetForwardVector() * QuakeLength * .5f - FVector(0, 0, HalfHeight);
+}
+
 void UDevourAberrationComponent::ResolveQuake()
 {
 	// last update so the hit matches what the telegraph showed

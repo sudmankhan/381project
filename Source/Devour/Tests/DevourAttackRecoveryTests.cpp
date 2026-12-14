@@ -106,6 +106,9 @@ bool FDevourAttackRecoveryTest::RunTest(const FString& Parameters)
 				{
 					if (TestNotNull(TEXT("Loop/direction change has a connector montage"), Swing.ComboLinkMontage.Get()))
 					{
+						if (Form == EDevourForm::Beast)
+							TestTrue(TEXT("Beast side changes use the shorter configured duration without truncating their motion"),
+								FMath::IsNearlyEqual(Swing.ComboLinkMontage->GetPlayLength(), Forms->BeastDirectionChangeDuration, 0.001f));
 						TestTrue(TEXT("Queued boundary plays repositioning before the next attack"), Melee->IsComboLinking());
 						TestTrue(TEXT("Connector is playing on the animation instance"), Anim && Anim->Montage_IsPlaying(Swing.ComboLinkMontage));
 						TestTrue(TEXT("Connector keeps the outgoing hit resolved"), Melee->IsInRecovery());

@@ -26,10 +26,15 @@ public class Devour : ModuleRules
 			"AnimGraphRuntime",
 			"PerformanceCaptureCore",
 			"MediaAssets",
-			"AudioMixer"
+			"AudioMixer",
+			"Niagara"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "UMGEditor" });
+		}
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Devour",

@@ -37,6 +37,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Health")
 	FDevourHealthChanged OnHealthChanged;
 
+	/** Actual restored health only; maximum-health bonuses do not trigger this. */
+	UPROPERTY(BlueprintAssignable, Category = "Health")
+	FDevourHealthChanged OnHealed;
+
 	/** fires once */
 	UPROPERTY(BlueprintAssignable, Category = "Health")
 	FDevourDeath OnDeath;

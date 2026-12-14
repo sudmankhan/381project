@@ -163,6 +163,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo", meta = (ClampMin = 0.02, ClampMax = 0.25, Units = "s"))
 	float BeastBlendTime = 0.06f;
 
+	/** Time spent changing claw sides after strikes two and four, before attack-speed buffs. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Beast Combo", meta = (ClampMin = 0.05, ClampMax = 0.5, Units = "s"))
+	float BeastDirectionChangeDuration = 0.10f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Forms|Mauler Combo")
 	TArray<TObjectPtr<UAnimSequence>> MaulerAttackSequences;
 

@@ -387,7 +387,7 @@ void UDevourMeleeComponent::ResolveHit()
 
 #if ENABLE_DRAW_DEBUG
 		// aberration swings always show their volume, in a different color so they're easy to tell apart
-		if (bDebugDraw || bActiveAberration)
+		if (bDebugDraw)
 		{
 			const FColor Color = bActiveAberration ? (HitCount > 0 ? FColor::Magenta : FColor::Purple) : (HitCount > 0 ? FColor::Red : FColor::Yellow);
 			if (ActiveAttack.Shape == EDevourHitShape::Box)

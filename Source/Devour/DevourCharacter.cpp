@@ -1,11 +1,13 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "DevourCharacter.h"
+#include "Combat/DevourVFXComponent.h"
 #include "UI/DevourSoundBoard.h"
 #include "Core/DevourLore.h"
 #include "Audio/DevourAudio.h"
 #include "UI/DevourLoreCard.h"
 #include "UI/DevourTutorialCard.h"
+#include "UI/DevourFormMenu.h"
 #include "UI/DevourPauseMenu.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
@@ -95,6 +97,7 @@ ADevourCharacter::ADevourCharacter(const FObjectInitializer& ObjectInitializer)
 	Aberrations = CreateDefaultSubobject<UDevourAberrationComponent>(TEXT("Aberrations"));
 	HitFeedback = CreateDefaultSubobject<UDevourHitFeedbackComponent>(TEXT("HitFeedback"));
 	Progression = CreateDefaultSubobject<UDevourProgressionComponent>(TEXT("Progression"));
+	VisualEffects = CreateDefaultSubobject<UDevourVFXComponent>(TEXT("VisualEffects"));
 
 	KnightVisual = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("KnightVisual"));
 	KnightVisual->SetupAttachment(GetMesh());
@@ -1046,7 +1049,13 @@ void ADevourCharacter::FinishDevour()
 	{
 		const EDevourForm DevouredOrder = Target->GetGrantedForm();
 		DevourAudio::Play2D(this, DevourAudio::ESound::DevourComplete);
-		Target->Devour(this);
+		if (!Target->Devour(this))
+		{
+			DevourTarget.Reset();
+			GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+			return;
+		}
+		if (VisualEffects) VisualEffects->PlayDevour();
 		// the tutorial teaches each power with a card the first time. everywhere else, and later, it is a line of text
 		UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetGameInstance());
 		const bool bTutorial = UGameplayStatics::GetCurrentLevelName(this) == TEXT("Lvl_Tutorial");
@@ -1191,7 +1200,7 @@ void ADevourCharacter::HandleDeath(UDevourHealthComponent* HealthComp, AActor* K
 
 void ADevourCharacter::OpenSkills()
 {
-	UDevourTutorialCard::ShowSkills(this);
+	UDevourFormMenu::Show(this);
 }
 
 void ADevourCharacter::ToggleSoundBoard()

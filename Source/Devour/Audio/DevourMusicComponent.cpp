@@ -121,9 +121,24 @@ void UDevourMusicComponent::PlayAfter(float Delay)
 	}
 }
 
+void UDevourMusicComponent::StopForEnding()
+{
+	bEnded = true;
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(NextTimer);
+		World->GetTimerManager().ClearTimer(BossTimer);
+	}
+	StopTrack();
+}
+
 void UDevourMusicComponent::PlayNext()
 {
 	StopTrack();
+	if (bEnded)
+	{
+		return;
+	}
 
 	USoundBase* Sound = LevelTrack;
 	if (bBossPlaying && !BossTracks.IsEmpty())

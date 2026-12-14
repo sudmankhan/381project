@@ -4,6 +4,7 @@
 #include "Styling/SlateBrush.h"
 
 class UButton;
+class UTextBlock;
 class UTexture2D;
 
 // the UI art in /Game/Devour/UI/Textures, turned into brushes. every call copes with a missing texture,
@@ -12,6 +13,9 @@ namespace DevourUI
 {
 	extern const FLinearColor Bone;
 	extern const FLinearColor Muted;
+
+	/** swaps a label to the old print serif, keeping its size and spacing. for titles, banners, story and buttons, not numbers */
+	void UseStoryFont(UTextBlock* Label);
 
 	UTexture2D* Texture(const TCHAR* Name);
 

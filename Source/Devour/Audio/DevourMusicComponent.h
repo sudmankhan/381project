@@ -24,6 +24,9 @@ public:
 
 	bool IsPlayingBossMusic() const { return bBossPlaying; }
 
+	/** fades out and stays out, so nothing creeps back in over the ending */
+	void StopForEnding();
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -58,5 +61,6 @@ private:
 	FTimerHandle BossTimer;
 	bool bMenu = false;
 	bool bBossPlaying = false;
+	bool bEnded = false;
 	int32 BossIndex = 0;
 };

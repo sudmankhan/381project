@@ -213,6 +213,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 		UVerticalBox* BossColumn = WidgetTree->ConstructWidget<UVerticalBox>();
 		BossPanel->SetContent(BossColumn);
 		BossNameLabel = Text(WidgetTree, TEXT("BossName"), TEXT(""), 18);
+		DevourUI::UseStoryFont(BossNameLabel);
 		BossNameLabel->SetShadowOffset(FVector2D(2, 2));
 		BossNameLabel->SetShadowColorAndOpacity(FLinearColor::Black);
 		BossColumn->AddChildToVerticalBox(BossNameLabel)->SetHorizontalAlignment(HAlign_Center);
@@ -224,6 +225,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 		At(Root, BossPanel, FVector2D(0.5f, 0), FVector2D(0.5f, 0), FVector2D(0, 68));
 
 		BossBanner = Text(WidgetTree, TEXT("BossBanner"), TEXT(""), 40);
+		DevourUI::UseStoryFont(BossBanner);
 		BossBanner->SetRenderOpacity(0.0f);
 		At(Root, BossBanner, FVector2D(0.5f, 0.3f), FVector2D(0.5f, 0.5f), FVector2D::ZeroVector);
 
@@ -361,6 +363,7 @@ TSharedRef<SWidget> UDevourFormHUD::RebuildWidget()
 			At(Root, Ring, FVector2D(.5f, .62f), FVector2D(.5f, 0), FVector2D(0, 26));
 		}
 		RankBanner = Text(WidgetTree, TEXT("RankBanner"), TEXT(""), 36, FLinearColor(.6f, 1, .6f));
+		DevourUI::UseStoryFont(RankBanner);
 		RankBanner->SetVisibility(ESlateVisibility::Collapsed);
 		At(Root, RankBanner, FVector2D(.5f, .25f), FVector2D(.5f, .5f), FVector2D::ZeroVector);
 	}

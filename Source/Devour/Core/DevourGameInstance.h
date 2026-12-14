@@ -156,6 +156,9 @@ public:
 	/** the wave a reload should start on, 0 for a fresh entry. a fresh entry forgets any old checkpoint */
 	int32 TakeResumeWave();
 
+	/** back to a brand new game: progression, checkpoints and level unlocks. settings stay */
+	void ResetRun();
+
 private:
 
 	// the fields a death reload rolls back. level unlocks are not in here, travelling to a level is not an attempt that can fail

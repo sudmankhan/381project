@@ -177,6 +177,11 @@ void UDevourFormComponent::BeginPlay()
 	if (const UDevourGameInstance* GI = Cast<UDevourGameInstance>(GetWorld()->GetGameInstance()))
 	{
 		UnlockedForms = GI->UnlockedForms;
+		// the hud can be built before this runs, so tell it what carried over
+		for (const EDevourForm Form : UnlockedForms)
+		{
+			OnFormUnlocked.Broadcast(Form);
+		}
 	}
 	ApplyCurrentForm();
 }

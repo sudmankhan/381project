@@ -138,12 +138,14 @@ TSharedRef<SWidget> UDevourLoreCard::RebuildWidget()
 		Frame->SetContent(Column);
 
 		TitleText = MakeLoreText(WidgetTree, TEXT("Title"), bPausing ? 56 : 40, FLinearColor(0.91f, 0.87f, 0.76f));
+		DevourUI::UseStoryFont(TitleText);
 		TitleText->SetText(PendingTitle);
 		// threat and devour lines have no title, so don't leave a blank row above them
 		TitleText->SetVisibility(PendingTitle.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		Column->AddChildToVerticalBox(TitleText)->SetHorizontalAlignment(HAlign_Fill);
 
 		LineText = MakeLoreText(WidgetTree, TEXT("Line"), bPausing ? 24 : 20, FLinearColor(0.72f, 0.68f, 0.60f));
+		DevourUI::UseStoryFont(LineText);
 		LineText->SetText(PendingLine);
 		UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(LineText);
 		LineSlot->SetHorizontalAlignment(HAlign_Fill);

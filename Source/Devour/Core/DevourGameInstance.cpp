@@ -141,6 +141,22 @@ void UDevourGameInstance::EnsureLevelSnapshot(const UWorld* World)
 	}
 }
 
+void UDevourGameInstance::ResetRun()
+{
+	// an empty snapshot is exactly a fresh run
+	ApplyProgress(FProgressSnapshot());
+	TutorialCardsSeen.Reset();
+	Snapshot = FProgressSnapshot();
+	BossSnapshot = FProgressSnapshot();
+	BossLevel.Reset();
+	BossWave = 0;
+	bResumeAtBoss = false;
+	SnapshotWorld.Reset();
+	// later levels assume powers earned on the way, so they lock again too
+	UnlockedLevels.Reset();
+	OnUnlocksChanged.Broadcast();
+}
+
 bool UDevourGameInstance::RestoreLevelSnapshot()
 {
 	if (!Snapshot.bValid)

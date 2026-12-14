@@ -58,9 +58,9 @@ namespace
 	const FLinearColor MenuEdge(.21f, .17f, .12f);
 	const FLinearColor MenuPanel(.016f, .014f, .013f);
 	const FName PauseSource(TEXT("FormMenu"));
-	TWeakObjectPtr<UDevourFormMenu> ActiveMenu;
+	TWeakObjectPtr<UDevourFormMenu> ActiveFormMenu;
 
-	UTextBlock* Text(UWidgetTree* Tree, const FString& Name, const FString& Value, int32 Size, FLinearColor Color = DevourUI::Bone)
+	UTextBlock* MenuText(UWidgetTree* Tree, const FString& Name, const FString& Value, int32 Size, FLinearColor Color = DevourUI::Bone)
 	{
 		UTextBlock* Result = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), *Name);
 		Result->SetFont(FSlateFontInfo(LoadObject<UObject>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto")), Size, TEXT("Regular")));
@@ -88,7 +88,7 @@ namespace
 	{
 		UButton* Result = Tree->ConstructWidget<UButton>(UButton::StaticClass(), *Name);
 		DevourUI::StyleTextButton(Result);
-		UTextBlock* Caption = Text(Tree, Name + TEXT("Label"), Label, 14);
+		UTextBlock* Caption = MenuText(Tree, Name + TEXT("Label"), Label, 14);
 		Caption->SetAutoWrapText(false);
 		Result->AddChild(Caption);
 		return Result;
@@ -253,7 +253,7 @@ UDevourFormMenu* UDevourFormMenu::Show(const UObject* WorldContext)
 	APlayerController* PC = UGameplayStatics::GetPlayerController(WorldContext, 0);
 	ADevourCharacter* Pawn = PC ? Cast<ADevourCharacter>(PC->GetPawn()) : nullptr;
 	UDevourGameInstance* GI = PC ? Cast<UDevourGameInstance>(PC->GetGameInstance()) : nullptr;
-	if (!Pawn || !PC->IsLocalController() || !GI || GI->IsPauseHeld() || Pawn->GetHealth()->IsDead() || ActiveMenu.IsValid()) return nullptr;
+	if (!Pawn || !PC->IsLocalController() || !GI || GI->IsPauseHeld() || Pawn->GetHealth()->IsDead() || ActiveFormMenu.IsValid()) return nullptr;
 	UClass* Class = LoadClass<UDevourFormMenu>(nullptr, TEXT("/Game/Devour/UI/Menu/WBP_FormMenu.WBP_FormMenu_C"));
 	if (!Class) Class = StaticClass();
 	UDevourFormMenu* Menu = CreateWidget<UDevourFormMenu>(PC, Class);
@@ -447,12 +447,12 @@ void UDevourFormMenu::BuildPage()
 	BackArt->SetColorAndOpacity(FLinearColor(.28f, .25f, .23f, .55f));
 	BackArt->SetVisibility(ESlateVisibility::HitTestInvisible);
 	Place(Canvas, BackArt, 0, 0, 1600, 900);
-	Place(Canvas, Text(WidgetTree, TEXT("ArsenalHeading"), TEXT("ARSENAL"), 40), 56, 67, 800, 64);
+	Place(Canvas, MenuText(WidgetTree, TEXT("ArsenalHeading"), TEXT("ARSENAL"), 40), 56, 67, 800, 64);
 	UButton* Close = Button(WidgetTree, TEXT("ArsenalClose"), TEXT("ESC  /  RETURN"));
 	Close->OnClicked.AddDynamic(this, &UDevourFormMenu::CloseMenu);
 	Place(Canvas, Close, 1340, 65, 200, 42);
 	Place(Canvas, Border(WidgetTree, TEXT("ArsenalDivider"), MenuEdge), 60, 144, 1480, 1);
-	Place(Canvas, Text(WidgetTree, TEXT("FormsHeading"), TEXT("WEAPON FORMS"), 14, DevourUI::Muted), 60, 182, 290, 30);
+	Place(Canvas, MenuText(WidgetTree, TEXT("FormsHeading"), TEXT("WEAPON FORMS"), 14, DevourUI::Muted), 60, 182, 290, 30);
 
 	for (int32 I = 0; I < 4; ++I)
 	{
@@ -469,8 +469,8 @@ void UDevourFormMenu::BuildPage()
 		Row->AddChildToHorizontalBox(Icon)->SetVerticalAlignment(VAlign_Center);
 		UVerticalBox* Labels = WidgetTree->ConstructWidget<UVerticalBox>();
 		Row->AddChildToHorizontalBox(Labels)->SetPadding(FMargin(15, 0, 0, 0));
-		Labels->AddChildToVerticalBox(Text(WidgetTree, Prefix + TEXT("Number"), FString::Printf(TEXT("0%d  /  FORM"), I + 1), 11, DevourUI::Muted));
-		Labels->AddChildToVerticalBox(Text(WidgetTree, Prefix + TEXT("Name"), FormNames[I], 23));
+		Labels->AddChildToVerticalBox(MenuText(WidgetTree, Prefix + TEXT("Number"), FString::Printf(TEXT("0%d  /  FORM"), I + 1), 11, DevourUI::Muted));
+		Labels->AddChildToVerticalBox(MenuText(WidgetTree, Prefix + TEXT("Name"), FormNames[I], 23));
 		Inner->AddChild(Row);
 		UButtonSlot* ChoiceSlot = CastChecked<UButtonSlot>(Choice->AddChild(Inner));
 		ChoiceSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -487,7 +487,7 @@ void UDevourFormMenu::BuildPage()
 		case 3: Choice->OnClicked.AddDynamic(this, &UDevourFormMenu::Form3); break;
 		}
 	}
-	Place(Canvas, Text(WidgetTree, TEXT("FormInspectHint"), TEXT("Inspect every form.\nUnlocks are earned by devouring elites."), 13, DevourUI::Muted), 66, 738, 275, 65);
+	Place(Canvas, MenuText(WidgetTree, TEXT("FormInspectHint"), TEXT("Inspect every form.\nUnlocks are earned by devouring elites."), 13, DevourUI::Muted), 66, 738, 275, 65);
 
 	UBorder* PreviewFrame = Border(WidgetTree, TEXT("ArsenalPreviewFrame"), MenuEdge, FMargin(1));
 	UBorder* PreviewBlack = Border(WidgetTree, TEXT("ArsenalPreviewBlack"), FLinearColor::Black);
@@ -495,21 +495,21 @@ void UDevourFormMenu::BuildPage()
 	Turntable = WidgetTree->ConstructWidget<UDevourFormTurntable>(UDevourFormTurntable::StaticClass(), TEXT("ArsenalTurntable"));
 	PreviewBlack->AddChild(Turntable);
 	Place(Canvas, PreviewFrame, 382, 174, 720, 600);
-	Place(Canvas, Text(WidgetTree, TEXT("DragHint"), TEXT("DRAG TO ROTATE"), 11, DevourUI::Muted), 404, 192, 220, 22);
+	Place(Canvas, MenuText(WidgetTree, TEXT("DragHint"), TEXT("DRAG TO ROTATE"), 11, DevourUI::Muted), 404, 192, 220, 22);
 	UButton* Reset = Button(WidgetTree, TEXT("ArsenalReset"), TEXT("RESET VIEW"));
 	Reset->OnClicked.AddDynamic(this, &UDevourFormMenu::ResetView);
 	Place(Canvas, Reset, 946, 720, 138, 36);
-	FormTitle = Text(WidgetTree, TEXT("ArsenalFormTitle"), TEXT("Executioner"), 30);
+	FormTitle = MenuText(WidgetTree, TEXT("ArsenalFormTitle"), TEXT("Executioner"), 30);
 	Place(Canvas, FormTitle, 390, 792, 400, 43);
-	FormDescription = Text(WidgetTree, TEXT("ArsenalFormDescription"), TEXT(""), 13, DevourUI::Muted);
+	FormDescription = MenuText(WidgetTree, TEXT("ArsenalFormDescription"), TEXT(""), 13, DevourUI::Muted);
 	Place(Canvas, FormDescription, 392, 840, 550, 40);
-	FormStatus = Text(WidgetTree, TEXT("ArsenalFormStatus"), TEXT(""), 12, DevourUI::Muted);
+	FormStatus = MenuText(WidgetTree, TEXT("ArsenalFormStatus"), TEXT(""), 12, DevourUI::Muted);
 	Place(Canvas, FormStatus, 390, 754, 480, 24);
 	FormEquipButton = Button(WidgetTree, TEXT("ArsenalEquipForm"), TEXT("EQUIP FORM"));
 	FormEquipButton->OnClicked.AddDynamic(this, &UDevourFormMenu::EquipForm);
 	Place(Canvas, FormEquipButton, 926, 795, 176, 40);
 
-	Place(Canvas, Text(WidgetTree, TEXT("SkillsHeading"), TEXT("ABERRATIONS"), 14, DevourUI::Muted), 1140, 182, 360, 30);
+	Place(Canvas, MenuText(WidgetTree, TEXT("SkillsHeading"), TEXT("ABERRATIONS"), 14, DevourUI::Muted), 1140, 182, 360, 30);
 	for (int32 I = 0; I < 4; ++I)
 	{
 		const FString Prefix = FString::Printf(TEXT("ArsenalSkill%d"), I);
@@ -523,9 +523,9 @@ void UDevourFormMenu::BuildPage()
 		UHorizontalBoxSlot* LabelsSlot = Row->AddChildToHorizontalBox(Labels);
 		LabelsSlot->SetPadding(FMargin(15, 9, 0, 0));
 		LabelsSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-		Labels->AddChildToVerticalBox(Text(WidgetTree, Prefix + TEXT("Title"), DevourSkills::Name(I), 21));
+		Labels->AddChildToVerticalBox(MenuText(WidgetTree, Prefix + TEXT("Title"), DevourSkills::Name(I), 21));
 		const TCHAR* Descriptions[] = { TEXT("Reach & damage"), TEXT("Dash, speed & lifesteal"), TEXT("Heavy ground slam"), TEXT("Radial knockback") };
-		Labels->AddChildToVerticalBox(Text(WidgetTree, Prefix + TEXT("Subtitle"), Descriptions[I], 12, DevourUI::Muted));
+		Labels->AddChildToVerticalBox(MenuText(WidgetTree, Prefix + TEXT("Subtitle"), Descriptions[I], 12, DevourUI::Muted));
 		Row->SetVisibility(ESlateVisibility::HitTestInvisible);
 		UButtonSlot* SkillSlot = CastChecked<UButtonSlot>(Choice->AddChild(Row));
 		SkillSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -541,8 +541,8 @@ void UDevourFormMenu::BuildPage()
 		case 3: Choice->OnClicked.AddDynamic(this, &UDevourFormMenu::Skill3); break;
 		}
 	}
-	Place(Canvas, Text(WidgetTree, TEXT("HoverHint"), TEXT("Hover a power to preview it.\nClick to keep the preview open."), 13, DevourUI::Muted), 1146, 550, 380, 64);
-	Place(Canvas, Text(WidgetTree, TEXT("IndependentPowerHint"), TEXT("Learned powers work with any weapon form."), 12, DevourUI::Muted), 1146, 852, 390, 35);
+	Place(Canvas, MenuText(WidgetTree, TEXT("HoverHint"), TEXT("Hover a power to preview it.\nClick to keep the preview open."), 13, DevourUI::Muted), 1146, 550, 380, 64);
+	Place(Canvas, MenuText(WidgetTree, TEXT("IndependentPowerHint"), TEXT("Learned powers work with any weapon form."), 12, DevourUI::Muted), 1146, 852, 390, 35);
 	Popup = Border(WidgetTree, TEXT("ArsenalSkillPopup"), MenuEdge, FMargin(1));
 	UCanvasPanel* PopupCanvas = WidgetTree->ConstructWidget<UCanvasPanel>();
 	Popup->AddChild(PopupCanvas);
@@ -551,11 +551,11 @@ void UDevourFormMenu::BuildPage()
 	VideoImage->SetBrush(DevourUI::ImageBrush(TEXT("T_Lore_Backdrop"), FVector2D(398, 224)));
 	VideoImage->SetVisibility(ESlateVisibility::HitTestInvisible);
 	Place(PopupCanvas, VideoImage, 0, 0, 398, 224);
-	PreviewCaption = Text(WidgetTree, TEXT("SkillPreviewMode"), TEXT("LIVE PREVIEW  /  LOOP"), 10, DevourUI::Muted);
+	PreviewCaption = MenuText(WidgetTree, TEXT("SkillPreviewMode"), TEXT("LIVE PREVIEW  /  LOOP"), 10, DevourUI::Muted);
 	Place(PopupCanvas, PreviewCaption, 12, 8, 375, 20);
-	SkillTitle = Text(WidgetTree, TEXT("SkillPreviewTitle"), TEXT(""), 17);
+	SkillTitle = MenuText(WidgetTree, TEXT("SkillPreviewTitle"), TEXT(""), 17);
 	Place(PopupCanvas, SkillTitle, 12, 228, 210, 29);
-	SkillDescription = Text(WidgetTree, TEXT("SkillPreviewDescription"), TEXT(""), 11, DevourUI::Muted);
+	SkillDescription = MenuText(WidgetTree, TEXT("SkillPreviewDescription"), TEXT(""), 11, DevourUI::Muted);
 	Place(PopupCanvas, SkillDescription, 12, 263, 374, 41);
 	SkillEquipButton = Button(WidgetTree, TEXT("ArsenalEquipPower"), TEXT("EQUIP"));
 	SkillEquipLabel = CastChecked<UTextBlock>(SkillEquipButton->GetChildAt(0));
@@ -563,7 +563,7 @@ void UDevourFormMenu::BuildPage()
 	Place(PopupCanvas, SkillEquipButton, 240, 227, 150, 30);
 	Place(Canvas, Popup, 1140, 540, 400, 308);
 	Popup->SetVisibility(ESlateVisibility::Collapsed);
-	Place(Canvas, Text(WidgetTree, TEXT("ArsenalFooter"), TEXT("1 - 4  SELECT FORM\nR  RESET VIEW    /    TAB  CLOSE"), 11, DevourUI::Muted), 60, 842, 285, 48);
+	Place(Canvas, MenuText(WidgetTree, TEXT("ArsenalFooter"), TEXT("1 - 4  SELECT FORM\nR  RESET VIEW    /    TAB  CLOSE"), 11, DevourUI::Muted), 60, 842, 285, 48);
 	RefreshSelection();
 }
 
@@ -589,7 +589,7 @@ void UDevourFormMenu::NativeConstruct()
 			for (auto* Capture : Captures) { Capture->bCaptureEveryFrame = false; Capture->bCaptureOnMovement = false; }
 		}
 	}
-	ActiveMenu = this;
+	ActiveFormMenu = this;
 	if (APlayerController* PC = GetOwningPlayer())
 	{
 		bPreviousCursor = PC->bShowMouseCursor;
@@ -811,7 +811,7 @@ void UDevourFormMenu::CloseMenu()
 	bClosed = true;
 	ReleasePreview();
 	RestoreInput();
-	if (ActiveMenu.Get() == this) ActiveMenu.Reset();
+	if (ActiveFormMenu.Get() == this) ActiveFormMenu.Reset();
 	RemoveFromParent();
 }
 
@@ -845,7 +845,7 @@ void UDevourFormMenu::RestoreInput()
 void UDevourFormMenu::NativeDestruct()
 {
 	ReleasePreview();
-	if (ActiveMenu.Get() == this) ActiveMenu.Reset();
+	if (ActiveFormMenu.Get() == this) ActiveFormMenu.Reset();
 	RestoreInput();
 	Super::NativeDestruct();
 }

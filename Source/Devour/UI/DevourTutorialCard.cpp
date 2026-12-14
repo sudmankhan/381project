@@ -447,9 +447,11 @@ TSharedRef<SWidget> UDevourTutorialCard::RebuildWidget()
 		ColumnSlot->SetVerticalAlignment(VAlign_Center);
 
 		KickerText = MakeTutorialText(WidgetTree, TEXT("Kicker"), 14, TutorialMuted);
+		DevourUI::UseStoryFont(KickerText);
 		Column->AddChildToVerticalBox(KickerText);
 
 		PowerText = MakeTutorialText(WidgetTree, TEXT("Power"), 52, TutorialBone);
+		DevourUI::UseStoryFont(PowerText);
 		Column->AddChildToVerticalBox(PowerText)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 0.0f));
 
 		if (bSkills)
@@ -459,9 +461,11 @@ TSharedRef<SWidget> UDevourTutorialCard::RebuildWidget()
 		}
 
 		OrderText = MakeTutorialText(WidgetTree, TEXT("OrderName"), 16, TutorialMuted);
+		DevourUI::UseStoryFont(OrderText);
 		Column->AddChildToVerticalBox(OrderText)->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
 
 		BodyText = MakeTutorialText(WidgetTree, TEXT("Body"), 20, TutorialBone);
+		DevourUI::UseStoryFont(BodyText);
 		Column->AddChildToVerticalBox(BodyText)->SetPadding(FMargin(0.0f, 22.0f, 0.0f, 0.0f));
 
 		ControlsText = MakeTutorialText(WidgetTree, TEXT("Controls"), 16, FLinearColor(0.85f, 0.36f, 0.18f));

@@ -33,4 +33,8 @@ namespace DevourLore
 	FText GetBossIntroLine();
 	FText GetBossPhaseTwoLine();
 	FText GetBossFallsLine();
+
+	/** the ending, shown one at a time over black once the last level is cleared */
+	TArray<FText> GetEndingLines();
+	FText GetCredits();
 }

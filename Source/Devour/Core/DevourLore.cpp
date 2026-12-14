@@ -79,6 +79,21 @@ namespace DevourLore
 	FText GetBossIntroLine() { return LOCTEXT("BossIntro", "The first Vessel."); }
 	FText GetBossPhaseTwoLine() { return LOCTEXT("BossPhase2", "The mask breaks."); }
 	FText GetBossFallsLine() { return LOCTEXT("BossFalls", "Here lies the first vessel. The quiet that follows is not peace."); }
+
+	TArray<FText> GetEndingLines()
+	{
+		return {
+			LOCTEXT("Ending1", "The vessel calls for another."),
+		};
+	}
+
+	FText GetCredits()
+	{
+		return LOCTEXT("Credits",
+			"Game by\n"
+			"Sudman Khan\n"
+			"Darren He");
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

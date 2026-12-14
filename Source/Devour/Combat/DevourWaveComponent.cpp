@@ -12,6 +12,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameModeBase.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
@@ -315,6 +317,7 @@ void UDevourWaveComponent::CheckWaveCleared()
 	if (CurrentWave >= GetTotalWaves())
 	{
 		State = EDevourWaveState::Completed;
+		OnEncounterCompleted.Broadcast();
 	}
 	else
 	{
@@ -389,3 +392,41 @@ void UDevourWaveComponent::EndPlay(const EEndPlayReason::Type Reason)
 	GetWorld()->GetTimerManager().ClearAllTimersForObject(this);
 	Super::EndPlay(Reason);
 }
+
+void UDevourWaveComponent::ForceComplete()
+{
+	if (State == EDevourWaveState::Completed) return;
+	FTimerManager& Timers = GetWorld()->GetTimerManager();
+	Timers.ClearTimer(WaveTimer);
+	Timers.ClearTimer(SpawnTimer);
+	Timers.ClearTimer(CorpseTimer);
+	// done first, so the enemies being destroyed below don't count as a wave clearing
+	State = EDevourWaveState::Completed;
+	PendingSpawns = 0;
+	TSet<TObjectPtr<ADevourEnemy>> Left = ActiveEnemies;
+	Left.Append(GateEnemies);
+	ActiveEnemies.Reset();
+	GateEnemies.Reset();
+	for (ADevourEnemy* Enemy : Left)
+	{
+		if (Enemy) Enemy->Destroy();
+	}
+	OnEncounterCompleted.Broadcast();
+}
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	FAutoConsoleCommandWithWorld ClearLevelCommand(
+		TEXT("Devour.ClearLevel"),
+		TEXT("skips the fight, to test the door reveal and the ending"),
+		FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+		{
+			const AGameModeBase* Mode = World ? World->GetAuthGameMode() : nullptr;
+			if (UDevourWaveComponent* Waves = Mode ? Mode->FindComponentByClass<UDevourWaveComponent>() : nullptr)
+			{
+				Waves->ForceComplete();
+			}
+		}));
+}
+#endif

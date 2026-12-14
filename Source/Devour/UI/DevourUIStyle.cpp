@@ -2,6 +2,8 @@
 #include "Brushes/SlateNoResource.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Button.h"
+#include "Components/TextBlock.h"
+#include "Fonts/CompositeFont.h"
 #include "Engine/Texture2D.h"
 #include "Misc/Paths.h"
 #include "Styling/SlateTypes.h"
@@ -10,6 +12,21 @@ namespace DevourUI
 {
 	const FLinearColor Bone(0.91f, 0.87f, 0.76f);
 	const FLinearColor Muted(0.52f, 0.50f, 0.46f);
+
+	void UseStoryFont(UTextBlock* Label)
+	{
+		// read straight from the ttf, so there's no font asset to import. the folder is staged in DefaultGame.ini
+		static const FString Path = FPaths::ProjectContentDir() / TEXT("Devour/UI/Fonts/IMFeENrm28P.ttf");
+		static const TSharedPtr<const FCompositeFont> Fell = MakeShared<FStandaloneCompositeFont>(
+			TEXT("Regular"), Path, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+		if (!Label || !FPaths::FileExists(Path)) return;
+
+		const FSlateFontInfo Old = Label->GetFont();
+		// fell runs small next to the default at the same size
+		FSlateFontInfo Font(Fell, FMath::RoundToInt(Old.Size * 1.15f));
+		Font.LetterSpacing = Old.LetterSpacing;
+		Label->SetFont(Font);
+	}
 
 	UTexture2D* Texture(const TCHAR* Name)
 	{

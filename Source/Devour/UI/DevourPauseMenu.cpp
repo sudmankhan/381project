@@ -97,6 +97,7 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		Panel->SetContent(Column);
 
 		UTextBlock* Title = MakeLabel(WidgetTree, TEXT("PAUSED"), 56, FLinearColor(0.91f, 0.87f, 0.76f));
+		DevourUI::UseStoryFont(Title);
 		Column->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
 
 		UDevourSettingsPanel* Options = WidgetTree->ConstructWidget<UDevourSettingsPanel>();
@@ -106,7 +107,9 @@ TSharedRef<SWidget> UDevourPauseMenu::RebuildWidget()
 		auto AddButton = [this, Column](const TCHAR* Text) -> UButton*
 		{
 			UButton* Button = WidgetTree->ConstructWidget<UButton>();
-			if (UButtonSlot* Content = Cast<UButtonSlot>(Button->AddChild(MakeLabel(WidgetTree, Text, 24, DevourUI::Bone))))
+			UTextBlock* Words = MakeLabel(WidgetTree, Text, 24, DevourUI::Bone);
+			DevourUI::UseStoryFont(Words);
+			if (UButtonSlot* Content = Cast<UButtonSlot>(Button->AddChild(Words)))
 			{
 				Content->SetPadding(FMargin(48.0f, 20.0f));
 			}

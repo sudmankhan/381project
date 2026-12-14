@@ -74,6 +74,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Waves", meta = (ClampMin = "1", Units = "s"))
 	float CorpsePullDelay = 15.0f;
 
+	/** fires once, when the last wave clears. can land mid devour, so listeners should wait before taking the screen */
+	FSimpleMulticastDelegate OnEncounterCompleted;
+
+	/** testing only, behind the Devour.ClearLevel console command: ends the level as if the last wave just died */
+	void ForceComplete();
+
 	/** the dead elite holding up the next wave, null if there isn't one */
 	ADevourEnemy* GetGateCorpse() const;
 

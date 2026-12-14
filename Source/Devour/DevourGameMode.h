@@ -31,6 +31,14 @@ protected:
 
 	FTimerHandle StingerTimer;
 
+	/** clearing the last level ends the game, earlier levels are the door's business */
+	void HandleEncounterCompleted();
+
+	/** shows the ending once nothing else has the screen, otherwise tries again shortly */
+	void TryStartEnding();
+
+	FTimerHandle EndingTimer;
+
 public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Waves")

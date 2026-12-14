@@ -53,6 +53,7 @@ TSharedRef<SWidget> UDevourDeathScreen::RebuildWidget()
 		Tint->SetContent(Column);
 
 		Title = MakeDeathText(WidgetTree, TEXT("Title"), TEXT("YOU DIED"), 84, FLinearColor(0.75f, 0.06f, 0.05f));
+		DevourUI::UseStoryFont(Title);
 		Title->SetRenderOpacity(0.0f);
 
 		// the torn strip sits behind the title
@@ -70,6 +71,7 @@ TSharedRef<SWidget> UDevourDeathScreen::RebuildWidget()
 		// a line from the Hunger, deeper in the dungeon it gets more personal
 		const FString LevelKey = UGameplayStatics::GetCurrentLevelName(this);
 		UTextBlock* Line = MakeDeathText(WidgetTree, TEXT("Line"), *DevourLore::GetDeathLine(LevelKey, FMath::Rand()).ToString(), 24, FLinearColor(0.72f, 0.60f, 0.58f));
+		DevourUI::UseStoryFont(Line);
 		UVerticalBoxSlot* LineSlot = Column->AddChildToVerticalBox(Line);
 		LineSlot->SetHorizontalAlignment(HAlign_Center);
 		LineSlot->SetPadding(FMargin(0.0f, 18.0f, 0.0f, 0.0f));
